@@ -25,6 +25,13 @@ successfully under Wine 11.23. This shows the missing lookup alone is not
 unconditionally fatal to Wine's loader. It does not show how the Player uses
 the null result or whether that behavior contributes to its exit.
 
+A relay trace showed the Player's `GetProcAddress` returning null, followed
+by memory-protection calls. Under this heavier tracing the Player exited
+with `0x00000001`; a lighter trace of the same prefix returned
+`0xC00000BB`. The relay result is not treated as baseline behavior. The
+different trace results still do not identify a cause or make the
+`NtRaiseHardError` notice causal.
+
 The Player image and the shared `ntdll.dll`, `kernelbase.dll` and
 `kernel32.dll` modules load. There are no Wine `err:` records and no
 D3D11 or DXGI module load in the trace. Wine also logs an
@@ -53,8 +60,8 @@ The command does not install or modify Roblox binaries. It captures Wine
 module, loader, process and exception diagnostics, and writes redacted local
 traces and a path-free comparison summary.
 
-The next task is to establish what the Player does after the failed lookup
-and whether this build expects a runtime contract unavailable in Wine 11.23.
+The next task is to observe more of the Player DLL attach path with targeted
+diagnostics while separating instrumentation effects from baseline behavior.
 The existing ordinary PE tests cover the missing lookup and successful
 standard FLS operations but cannot determine the Player's use of the null
 result. If a concrete behavior gap is confirmed, the narrow candidate belongs

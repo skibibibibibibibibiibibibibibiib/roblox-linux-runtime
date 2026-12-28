@@ -40,5 +40,7 @@ missing `FlsGetValue2` lookup while ordinary FLS operations pass. The Player
 lookup occurs during `RobloxPlayerBeta.dll` process attach. An ordinary test
 DLL completes its own process attach after the same missing lookup, so the
 lookup alone is not unconditionally fatal to Wine's loader. The Player's
-handling of the missing result and its role in the exit remain unknown. See
-[STARTUP_COMPARISON.md](STARTUP_COMPARISON.md).
+relay trace shows `GetProcAddress` returning null followed by memory
+protection calls, but that heavier trace changes the observed exit status.
+The Player's handling of the missing result and its role in the baseline exit
+remain unknown. See [STARTUP_COMPARISON.md](STARTUP_COMPARISON.md).

@@ -60,6 +60,24 @@ The probe does not call `FlsGetValue2` when absent and does not change the
 Player or Wine installation. It tests the lookup and loader continuation
 only.
 
+## Relay trace follow-up
+
+A same-prefix `+relay,+module,+loaddll,+seh` trace shows the Player's
+`KERNEL32.GetProcAddress(..., "FlsGetValue2")` returning `NULL`. Wine then
+logs calls to `VirtualProtect` and `NtProtectVirtualMemory`. The trace
+therefore shows control continuing after the lookup into later API calls;
+no call through the missing pointer is visible before those logged calls.
+It does not show whether the Player later uses the null result or which
+later operation prevents attach from returning.
+
+Relay instrumentation changed the observed Player exit to `0x00000001`,
+with one Wine `err:` record and no `NtRaiseHardError` stub notice. Repeating
+the same prefix with the lighter module, loader, exception and process trace
+returned the usual `0xC00000BB`, with no Wine `err:` record and the hard-error
+stub notice present. Treat the relay run as call-sequence evidence only; its
+exit status is not a baseline result. The differing statuses do not establish
+that `NtRaiseHardError` causes either result.
+
 ## Player trace details
 
 The Player and the startup probe both loaded the shared core modules. The
@@ -86,6 +104,9 @@ point.
   missing-export lookup in the independent test.
 - An ordinary test DLL completes `DLL_PROCESS_ATTACH` after the missing
   lookup and its containing PE returns the expected sentinel low byte.
+- In a relay trace, the Player's `GetProcAddress` returns `NULL` and later
+  memory-protection calls are observed. That instrumentation changes the
+  Player exit status, so the trace is not used as baseline behavior.
 - The Player's lookup occurs during `RobloxPlayerBeta.dll` process attach;
   the log contains no return from that attach routine before process exit.
 - The same exit status remains specific to the Player in these tests.
@@ -95,11 +116,13 @@ point.
 
 It is unknown whether the Player requires `FlsGetValue2`, falls back to
 other FLS functions, or treats its absence as optional. The ordinary DLL
-probe shows that the lookup alone need not prevent process attach, but does
-not reproduce the Player DLL's handling of the null result. This still does
-not explain `STATUS_NOT_SUPPORTED`. The hard-error stub notice has no
-established causal link. No Player entry-point execution or graphics
-initialization was observed, and no login or gameplay was verified.
+probe shows that the lookup alone need not prevent process attach. The
+Player's relay trace shows it continues into later calls after the null
+result, but relay instrumentation changes its exit status and does not show
+the full remaining attach path. This still does not explain
+`STATUS_NOT_SUPPORTED`. The hard-error stub notice has no established causal
+link. No Player entry-point execution or graphics initialization was
+observed, and no login or gameplay was verified.
 
 ## Narrow compatibility proposal
 
@@ -139,4 +162,7 @@ The probe-only test verifies ordinary entry-point execution, checks the
 state changed, verifies ordinary FLS operations, and checks that a separate
 ordinary DLL can complete process attach after looking up the export. On
 Wine 11.23 the export is absent, so its call and last-error behavior remain
-unobserved.
+unobserved. To capture the Player's dynamic lookup and subsequent API calls,
+the trace helper accepts `--wine-debug '+relay,+module,+loaddll,+seh'`;
+compare that run with a lighter trace because relay logging changed the
+observed exit status in this environment.

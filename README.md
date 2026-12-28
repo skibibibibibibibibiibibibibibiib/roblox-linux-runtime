@@ -24,7 +24,9 @@ that the lookup alone is not unconditionally fatal to Wine's loader. The
 Player's handling of the null result is still unknown. The nearby
 `NtRaiseHardError` stub
 notice also has no established connection. No login or gameplay has been
-verified.
+verified. A relay trace confirms that the Player receives a null result and
+continues into memory-protection calls, but that heavier trace changes the
+observed exit status, so it is used only as call-sequence evidence.
 
 ## Architecture
 
