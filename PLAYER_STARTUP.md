@@ -96,6 +96,23 @@ does not establish that the remaining attach has no other activity. No
 independent API failure or relevant Wine compatibility defect was exposed,
 so no fix was added.
 
+The seven target-thread records after the WinSta wrapper are now classified:
+one `LdrAddRefDll` Wine module-channel event, the `HeapFree` call and return,
+three `handle_syscall_opcode` SEH diagnostics, and one `NtRaiseHardError`
+stub notice. The loader event is reference bookkeeping; the SEH records are
+diagnostic output, and the stub notice is not itself a relay call/return. The
+separate syscall trace already establishes the hard-error call and its
+`STATUS_NOT_IMPLEMENTED` result.
+
+A filesystem-metadata profile then checked `CreateFileW`, file-attribute,
+file-enumeration and file-handle metadata APIs. It did not include file
+reads/writes or registry operations. No selected file API appeared anywhere
+in the attach interval; `HeapFree=TRUE` remained the only allowlisted call
+after WinSta. The Player still exited with `0xC00000BB` and the executable
+hash stayed unchanged. The trace collector now pipes Wine output and writes
+only sanitized markers, API names and safe result classes; file paths,
+arguments, pointers and module inventories are not written to the log.
+
 `tools/summarize_syscalls.py` extracts the allowlisted call sequence from the
 sanitized trace. It automatically selected the thread that queried class
 `0x4d` (`014c`) and emitted the query status, hard-error return status and

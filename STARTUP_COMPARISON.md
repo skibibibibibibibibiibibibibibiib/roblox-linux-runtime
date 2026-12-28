@@ -227,10 +227,15 @@ and synchronization calls. Both runs preserved the light baseline exit code
 
 No allowlisted locale or synchronization call was seen inside the WinSta
 wrapper or after it. Each log contains seven target-thread records after the
-wrapper end; the allowed `HeapFree` pair accounts for two of them. The
-remaining records are not classified as ordinary API calls by these
-profiles. The after-WinSta `HeapFree` caller cannot be identified from these
-records, so it is not attributed to RobloxPlayerBeta.dll specifically.
+wrapper end. Besides the `HeapFree` call/return pair, the five records are:
+one Wine module-channel `LdrAddRefDll` event (loader reference bookkeeping),
+three `handle_syscall_opcode` SEH diagnostic records, and one
+`NtRaiseHardError` stub notice. The SEH entries are diagnostics, not relay
+API call records. The stub notice is not itself a call/return record; the
+earlier syscall trace independently recorded the call and its
+`STATUS_NOT_IMPLEMENTED` result. The after-WinSta `HeapFree` caller cannot be
+identified from these records, so it is not attributed to RobloxPlayerBeta.dll
+specifically.
 
 These are API-name/call-count observations, not proof that the calls were
 made by the Player module. The filtered records do not expose arguments or
@@ -247,6 +252,44 @@ an API discrepancy. No specific failure candidate emerged for a new ordinary
 PE reproduction, and no Wine fix or shim was added. The missing
 `FlsGetValue2` lookup and the independently reproduced hard-error stub remain
 separately observed but unlinked to the Player's decision.
+
+### Filesystem metadata profile
+
+One additional profile selected ordinary file-open, attribute, enumeration
+and handle-metadata APIs: `CreateFileW`, `GetFileAttributesW`,
+`GetFileAttributesExW`, `FindFirstFileW`, `FindFirstFileExW`,
+`FindNextFileW`, `FindClose`, `GetFileInformationByHandle`,
+`GetFileInformationByHandleEx`, and `GetFileSizeEx`. It did not include file
+read/write APIs, registry APIs or file-content data. The profile ran in a
+fresh copy-on-write clone of the clean prefix. The unmodified Player's hash
+matched the existing copies before and after the run.
+
+The Player again exited with `0xC00000BB`. No selected filesystem API was
+observed before, inside or after the WinSta wrapper. The only post-wrapper
+allowlisted call remained `HeapFree`, returning `TRUE`. The same five
+non-relay records remained: one loader bookkeeping trace, three SEH
+diagnostic records and the hard-error stub notice. This pass did not expose a
+filesystem compatibility failure, so an independent filesystem PE
+reproduction or Wine fix was not warranted. The profile covers only the
+listed Win32 exports; it does not prove that no direct native file syscall or
+unselected filesystem API occurred.
+
+The final repeat used only `+relay,+module`, without `+loaddll`; the target
+thread was identified from the Player attach marker. This avoided collecting
+a DLL inventory. That minimal run therefore did not measure graphics module
+loads. Earlier light loader traces still showed no D3D11 or DXGI load before
+the same exit status. It also omitted `+seh`, so its saved trace did not name
+the three SEH diagnostics; this does not change the classification from the
+earlier saved traces or imply those events were absent.
+
+For this run, Wine output was captured through a pipe and sanitized before
+any log file was written. Saved logs keep only the target thread under a
+fixed local label, the two known attach boundaries, allowlisted API names,
+safe result classes and diagnostic event names. Call arguments, pointers,
+file paths, module inventories, registry data and other thread records are
+discarded. The reducer test verifies the safe result classes; a separate
+sanitizer test checks that file paths, handles, pointers and unrelated module
+names do not reach the saved log.
 
 The independent ordinary FLS probes still establish only that Wine 11.23
 does not resolve `FlsGetValue2`, while ordinary FLS operations and a separate
@@ -399,7 +442,7 @@ names; the trace helper writes local redacted logs, and the reducer writes a
 pointer-free summary:
 
 ```sh
-profile=runtime  # use memory for the first, smaller pass
+profile=filesystem-metadata  # run memory and runtime first
 prefix_copy="/tmp/roblox-${profile}-prefix"
 trace_output="/tmp/roblox-${profile}-trace"
 cp -a --reflink=auto /path/to/clean-prefix "$prefix_copy"
@@ -411,7 +454,7 @@ python3 tools/player_trace.py \
   --prefix "$prefix_copy" \
   --target /path/to/RobloxPlayerBeta.exe \
   --helper build/process-status.exe \
-  --wine-debug '+relay,+module,+loaddll,+seh,+process' \
+  --wine-debug '+relay,+module' \
   --output "$trace_output"
 python3 tools/compare_attach_gap.py \
   --baseline-summary /path/to/light-player-summary.json \
@@ -420,8 +463,8 @@ python3 tools/compare_attach_gap.py \
   "$trace_output/wine-loader-seh.log"
 ```
 
-Run the `memory` profile before `runtime`; do not reuse the same prefix. The
-comparison exits successfully as a report even when an instrumented Player
-run changes status, so check `baseline_status_preserved` before using its
-call sequence as baseline evidence. Only the API names and safe `HeapFree`
-Boolean counts are retained in the reducer output.
+Run `memory`, then `runtime`, then `filesystem-metadata`, each with a fresh
+prefix clone. The comparison exits successfully as a report even when an
+instrumented Player run changes status, so check `baseline_status_preserved`
+before using its call sequence as baseline evidence. Only the API names and
+safe result classes are retained in the reducer output.

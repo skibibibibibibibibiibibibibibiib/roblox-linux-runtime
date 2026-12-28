@@ -12,7 +12,7 @@ parser.add_argument("--player", type=Path, required=True)
 parser.add_argument("--probe", type=Path, default=Path("build/windows-startup-probe.exe"))
 parser.add_argument("--fls-probe", type=Path, default=Path("build/windows-fls-probe.exe"))
 parser.add_argument("--helper", type=Path, default=Path("build/process-status.exe"))
-parser.add_argument("--wine-debug", default="+loaddll,+seh")
+parser.add_argument("--wine-debug", default="+module,+seh")
 parser.add_argument("--output", type=Path, required=True)
 args = parser.parse_args()
 wine, prefix, player, probe, fls_probe, helper = (
@@ -42,8 +42,8 @@ def run_trace(name, target, expected=None):
 player_result = run_trace("player", player)
 probe_result = run_trace("ordinary-pe", probe, 0x51A7)
 fls_result = run_trace("fls-export-probe", fls_probe)
-player_modules = set(player_result["core_runtime_modules"])
-probe_modules = set(probe_result["core_runtime_modules"])
+player_modules = player_result.get("core_runtime_modules")
+probe_modules = probe_result.get("core_runtime_modules")
 result = {
     "player": player_result,
     "ordinary_pe": probe_result,
@@ -60,7 +60,10 @@ result = {
     "ordinary_fls_operations_passed": (
         fls_result["windows_exit_code"] in {
             "0x000051a7", "0x000051a8", "0x000051a9"}),
-    "common_core_runtime_modules": sorted(player_modules & probe_modules),
+    "common_core_runtime_modules": (
+        sorted(set(player_modules) & set(probe_modules))
+        if player_modules is not None and probe_modules is not None else None
+    ),
     "ordinary_entry_point_confirmed_by_sentinel_exit":
         probe_result["expected_exit_code_observed"] is True,
 }

@@ -18,9 +18,11 @@ termination with `STATUS_NOT_SUPPORTED`. Filtered relay and syscall
 diagnostics preserved the baseline exit status. Expanded filtered relay
 traces show one `HeapFree` call and return after the WinSta wrapper, with a
 `TRUE` result; its caller is unknown. No other allowlisted calls appear in
-that interval. The allowlist omits several ordinary API categories, so the
-trace does not rule out other unobserved user-mode activity. The reason for
-termination remains unknown.
+that interval. A filesystem metadata/open profile also preserved the exit
+and saw no selected file API in the attach interval. The trace still omits
+registry, environment, process-identity and network categories, along with
+file reads/writes. It does not rule out other unobserved user-mode activity.
+The reason for termination remains unknown.
 
 An independent ordinary PE reproduces the missing `kernelbase.dll`
 `FlsGetValue2` lookup; normal FLS operations and a separate DLL attach pass
@@ -34,8 +36,9 @@ syscall names and results without reporting pointer arguments. The
 [`attach-gap reducer`](tools/compare_attach_gap.py) pairs same-thread loader
 attach call/return markers and parses both Wine relay call formats. It
 compares saved diagnostic exit statuses and emits API names and call counts
-without arguments or pointer values. Its synthetic regression test runs as
-part of `make test`.
+without arguments or pointer values. The Player trace collector now pipes
+Wine output and writes only sanitized target-thread markers and safe result
+classes. Its synthetic regression tests run as part of `make test`.
 
 ## Architecture
 
@@ -158,9 +161,11 @@ python3 tools/compare_player_probe.py \
   --output /tmp/roblox-startup-comparison
 ```
 
-The trace tool clears bridge and DXVK environment variables. The output
-summary omits file paths and local Wine logs are redacted. Review diagnostics
-before sharing. The active investigation is tracked in
+The trace tool clears bridge and DXVK environment variables. It identifies
+the target from the attach marker and does not enable the DLL inventory
+channel by default. Wine output is piped and sanitized before any log file is
+written; saved records omit arguments, pointers and unneeded module names.
+The active investigation is tracked in
 [issue #1](https://github.com/skibibibibibibibibiibibibibibiib/roblox-linux-runtime/issues/1).
 
 Run the ordinary PE startup, FLS, hard-error and process-status checks with
@@ -175,13 +180,14 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [roadmap](ROADMAP.md).
 Development is ongoing. The WinSta callback's successful return is now
 distinguished from its outer loader marker, and the Player DLL's attach still
 has no return. Expanded status-preserving relay filters show one post-WinSta
-`HeapFree` pair, but do not identify its caller. File, registry, environment,
-process identity, module-load and network API categories remain outside the
-current allowlist; security-related activity and system-module data remain
-out of scope. No independently reproduced ordinary API incompatibility has
-been tied to the Player's exit, so no compatibility fix has been justified.
-The next task is to isolate relevant ordinary work in the remaining attach
-gap and test any specific failure with a separate Windows PE.
+`HeapFree` pair, but do not identify its caller. A file metadata/open filter
+found no selected filesystem API calls before, inside or after the WinSta
+wrapper. Registry, environment, process-identity and network calls remain
+unobserved; file reads and writes were excluded. Security-related activity
+and system-module data remain out of scope. No independently reproduced
+ordinary API incompatibility has been tied to the Player's exit. Next, check
+only registry key open/close APIs, without reading registry values, using a
+fresh prefix and the same status-preserving trace procedure.
 
 ## AI development transparency
 

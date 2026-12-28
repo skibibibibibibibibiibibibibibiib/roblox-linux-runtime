@@ -14,20 +14,22 @@ This is a working plan. Update it when tests establish new results.
 - A tested attach-gap reducer that pairs direct Wine loader callback returns
   and confirms the nested `winsta.dll` callback returned success while the
   outer Player attach did not return. It parses both Wine relay call formats,
-  summarizes expanded memory/runtime allowlists without arguments, and keeps
-  only safe Boolean result counts.
+  classifies loader/SEH/stub records, and summarizes memory/runtime and
+  filesystem-metadata allowlists without retaining arguments or pointers.
 
 ## Next
 
 1. Track the work in [issue #1](https://github.com/skibibibibibibibibiibibibibibiib/roblox-linux-runtime/issues/1).
    Preserve the baseline Player status while identifying ordinary user-mode
    calls inside the still-active `RobloxPlayerBeta.dll` attach after the
-   successful nested WinSta callback. The `memory` and `runtime` allowlist
-   runs preserved `0xC00000BB`; they show one post-WinSta `HeapFree` pair
-   returning `TRUE`, but its caller is unknown. File, registry, environment,
-   process-identity, module-load and network API categories remain outside
-   these profiles. Continue only with status-preserving, name-only ordinary
-   API filters; do not broaden into security or system-module information.
+   successful nested WinSta callback. The `memory`, `runtime` and
+   `filesystem-metadata` allowlist runs preserved `0xC00000BB`. The selected
+   file APIs did not appear in the attach interval. The only post-WinSta
+   allowlisted API remains `HeapFree`, returning `TRUE`, with caller unknown.
+   Next, trace only registry key open/close APIs and do not read value data.
+   Keep environment, process-identity, module-load and network APIs outside
+   scope until evidence justifies them; do not inspect security or
+   system-module information.
 2. For any concrete candidate failure, build a standalone Windows PE under
    Wine 11.23 and compare its behavior with reliable Windows documentation or
    an independent Windows test. The observed `HeapFree` result is `TRUE`; no

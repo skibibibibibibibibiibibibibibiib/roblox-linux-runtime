@@ -20,10 +20,12 @@ Two additional allowlisted relay traces in copy-on-write prefixes retained
 the same `STATUS_NOT_SUPPORTED` exit. They captured memory, FLS, locale/text
 and synchronization export names without retaining call arguments. Only one
 allowlisted export appears after the WinSta wrapper: `HeapFree`, returning
-`TRUE`. Its caller is not identifiable from these traces. File, registry,
-environment, process-identity, module-load and network API categories remain
-unobserved, while security-related diagnostics remain excluded. No concrete
-ordinary API defect was established.
+`TRUE`. Its caller is not identifiable from these traces. A separate
+filesystem-metadata profile selected file open, attribute, enumeration and
+handle-metadata APIs, but none appeared in the attach interval. File
+read/write, registry, environment, process-identity, module-load and network
+categories remain unobserved, while security-related diagnostics remain
+excluded. No concrete ordinary API defect was established.
 
 ## Remaining integration work
 

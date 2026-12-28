@@ -66,9 +66,28 @@ PROFILE_CATEGORIES = {
         ),
     },
 }
+PROFILE_CATEGORIES["filesystem-metadata"] = {
+    **PROFILE_CATEGORIES["runtime"],
+    "filesystem-metadata": (
+        "CreateFileW", "GetFileAttributesW", "GetFileAttributesExW",
+        "FindFirstFileW", "FindFirstFileExW", "FindNextFileW", "FindClose",
+        "GetFileInformationByHandle", "GetFileInformationByHandleEx", "GetFileSizeEx",
+    ),
+}
+SAFE_RESULT_EXPORTS = {
+    "HeapFree", "CreateFileW", "GetFileAttributesW", "GetFileAttributesExW",
+    "FindFirstFileW", "FindFirstFileExW", "FindNextFileW", "FindClose",
+    "GetFileInformationByHandle", "GetFileInformationByHandleEx", "GetFileSizeEx",
+}
+BOOL_RESULT_EXPORTS = {
+    "HeapFree", "GetFileAttributesExW", "FindNextFileW", "FindClose",
+    "GetFileInformationByHandle", "GetFileInformationByHandleEx", "GetFileSizeEx",
+}
+HANDLE_RESULT_EXPORTS = {"CreateFileW", "FindFirstFileW", "FindFirstFileExW"}
+ATTRIBUTE_RESULT_EXPORTS = {"GetFileAttributesW"}
 NOT_IN_SCOPE = (
     "module names and LoadLibrary calls",
-    "environment, file, registry and process identity APIs",
+    "environment, registry and process identity APIs",
     "network, authentication, cryptography and debug/security APIs",
     "system-module information and protected decisions",
 )
@@ -121,17 +140,54 @@ def _entry_returns(lines, target_thread, first_index, last_index):
     return returns
 
 
-def _safe_boolean_result(line):
-    """Reduce a known BOOL result to a label and discard the raw return value."""
+def _safe_result_label(api, line):
+    """Read only a normalized result class or reduce a legacy scalar safely."""
+    label = re.search(
+        r'\bresult=(true|false|other|unreported|handle-present|invalid-handle|'
+        r'attributes-present|attributes-unavailable|omitted)\b', line, re.IGNORECASE)
+    if label:
+        return label.group(1).lower()
     match = RELAY_RETURN_VALUE_RE.search(line)
     if not match:
         return "unreported"
     value = int(match.group(1), 16)
-    if value == 0:
-        return "false"
-    if value == 1:
-        return "true"
-    return "other"
+    if api in BOOL_RESULT_EXPORTS:
+        if value == 0:
+            return "false"
+        if value == 1:
+            return "true"
+        return "other"
+    if api in HANDLE_RESULT_EXPORTS:
+        return "invalid-handle" if value in (0xffffffff, 0xffffffffffffffff) else "handle-present"
+    if api in ATTRIBUTE_RESULT_EXPORTS:
+        invalid_values = (0xffffffff, 0xffffffffffffffff)
+        return "attributes-unavailable" if value in invalid_values else "attributes-present"
+    return "omitted"
+
+
+def _record_class(line):
+    if ":trace:module:LdrAddRefDll" in line:
+        return "loader_bookkeeping"
+    if ":trace:seh:" in line:
+        return "seh_diagnostics"
+    if ":record:stub-notice" in line:
+        return "stub_notices"
+    if re.search(r":fixme:[A-Za-z0-9_]+:NtRaiseHardError\b", line, re.IGNORECASE):
+        return "stub_notices"
+    if ":record:payload-omitted" in line or ":record:loader-attach-omitted" in line:
+        return "redacted_records"
+    if ":trace:module:MODULE_InitDLL" in line:
+        return "loader_callback_records"
+    return "other_safe_records"
+
+
+def _not_in_scope(profile):
+    categories = list(NOT_IN_SCOPE)
+    if profile != "filesystem-metadata":
+        categories.insert(1, "file and directory APIs")
+    else:
+        categories.insert(1, "file contents and read/write APIs")
+    return categories
 
 
 def summarize_trace(text, profile="historical"):
@@ -175,11 +231,12 @@ def summarize_trace(text, profile="historical"):
         "inside_winsta_attach": 0,
         "outer_attach_after_winsta": 0,
     }
-    safe_boolean_results = {
+    safe_results = {
         "outer_attach_before_winsta": {},
         "inside_winsta_attach": {},
         "outer_attach_after_winsta": {},
     }
+    other_records = {}
     for index, line in enumerate(lines[player_start:winsta_end + 1], start=player_start):
         metadata = RELAY_LIST_METADATA_RE.match(line)
         if metadata and metadata.group(1).lower() == thread:
@@ -194,11 +251,10 @@ def summarize_trace(text, profile="historical"):
             counts = phases[phase].setdefault(api, {"calls": 0, "returns": 0})
             direction = "calls" if match.group(2).lower() == "call" else "returns"
             counts[direction] += 1
-            if api == "HeapFree" and direction == "returns":
-                result = _safe_boolean_result(line)
-                results = safe_boolean_results[phase].setdefault(
-                    api, {"true": 0, "false": 0, "other": 0, "unreported": 0})
-                results[result] += 1
+            if api in SAFE_RESULT_EXPORTS and direction == "returns":
+                result = _safe_result_label(api, line)
+                results = safe_results[phase].setdefault(api, {})
+                results[result] = results.get(result, 0) + 1
     for line in thread_tail:
         metadata = RELAY_LIST_METADATA_RE.match(line)
         if metadata and metadata.group(1).lower() == thread:
@@ -212,11 +268,13 @@ def summarize_trace(text, profile="historical"):
                 api, {"calls": 0, "returns": 0})
             direction = "calls" if match.group(2).lower() == "call" else "returns"
             counts[direction] += 1
-            if api == "HeapFree" and direction == "returns":
-                result = _safe_boolean_result(line)
-                results = safe_boolean_results["outer_attach_after_winsta"].setdefault(
-                    api, {"true": 0, "false": 0, "other": 0, "unreported": 0})
-                results[result] += 1
+            if api in SAFE_RESULT_EXPORTS and direction == "returns":
+                result = _safe_result_label(api, line)
+                results = safe_results["outer_attach_after_winsta"].setdefault(api, {})
+                results[result] = results.get(result, 0) + 1
+        elif line.startswith(thread + ":"):
+            record_class = _record_class(line)
+            other_records[record_class] = other_records.get(record_class, 0) + 1
     observed_after = sorted(phases["outer_attach_after_winsta"])
     observed_by_category = {
         category: [api for api in allowed if api in phases["outer_attach_after_winsta"]]
@@ -236,11 +294,12 @@ def summarize_trace(text, profile="historical"):
         "relay_profile": profile,
         "allowlisted_ordinary_categories": list(PROFILE_CATEGORIES[profile]),
         "ordinary_relay_events_by_attach_phase": phases,
-        "safe_boolean_results_by_attach_phase": safe_boolean_results,
+        "safe_results_by_attach_phase": safe_results,
+        "other_target_thread_record_classes_after_winsta": other_records,
         "relay_filter_metadata_records_by_attach_phase": filter_metadata,
         "observed_ordinary_exports_after_winsta_end": observed_after,
         "observed_exports_by_category": observed_by_category,
-        "not_in_scope_categories": list(NOT_IN_SCOPE),
+        "not_in_scope_categories": _not_in_scope(profile),
         "phase_scope_note": (
             "Events are attributed to the target thread and outer attach interval; "
             "caller-module attribution is not available."

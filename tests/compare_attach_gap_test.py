@@ -39,8 +39,10 @@ assert detail["player_entry_return_observed"] is None
 assert detail["player_process_attach_end_seen"] is False
 assert detail["target_thread_records_after_winsta_end"] == 4
 assert detail["observed_ordinary_exports_after_winsta_end"] == ["HeapFree"]
-assert detail["safe_boolean_results_by_attach_phase"]["outer_attach_after_winsta"][
-    "HeapFree"] == {"true": 1, "false": 0, "other": 0, "unreported": 0}
+assert detail["safe_results_by_attach_phase"]["outer_attach_after_winsta"][
+    "HeapFree"] == {"true": 1}
+assert detail["other_target_thread_record_classes_after_winsta"] == {
+    "seh_diagnostics": 1, "stub_notices": 1}
 assert detail["ordinary_relay_events_by_attach_phase"]["outer_attach_before_winsta"] == {
     "VirtualProtect": {"calls": 0, "returns": 1}}
 assert detail["relay_filter_metadata_records_by_attach_phase"] == {
@@ -91,6 +93,13 @@ assert "kernel32.WaitOnAddress" in include
 for forbidden in ("NtQuerySystemInformation", "NtRaiseHardError", "NtTerminateProcess",
                   "LoadLibraryW", "GetCommandLineW"):
     assert forbidden not in include
+
+filesystem_include = module.render_relay_include("filesystem-metadata")
+for allowed in ("kernelbase.CreateFileW", "kernel32.GetFileAttributesW",
+                "kernelbase.FindNextFileW"):
+    assert allowed in filesystem_include
+for forbidden in ("ReadFile", "WriteFile", "RegQueryValueExW", "NtQuerySystemInformation"):
+    assert forbidden not in filesystem_include
 
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)

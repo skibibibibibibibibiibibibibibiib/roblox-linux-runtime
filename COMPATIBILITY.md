@@ -21,10 +21,10 @@ does not replace Wine's kernel32 or automatically intercept application calls.
 | System information | NtQuerySystemInformation class 0x4d | Historical status-only observation | Earlier trace recorded `STATUS_SUCCESS`; returned data was not read and is outside the active probe suite |
 | Process termination | NtTerminateProcess | Wine | Player explicitly supplies `STATUS_NOT_SUPPORTED`; ordinary child reproduces full status propagation |
 | Diagnostics | Wine syscall summary | Implemented | Tested parser selects class `0x4d` thread and omits syscall pointer arguments |
-| Diagnostics | Attach-gap reduction | Implemented | Parses both Wine relay Call/Ret formats; status-preserving memory and runtime allowlists; post-WinSta HeapFree returned TRUE, caller unknown |
+| Diagnostics | Attach-gap reduction | Implemented | Parses both Wine relay Call/Ret formats, classifies loader/SEH/stub records, and writes sanitized result classes; memory, runtime and filesystem-metadata profiles preserve Player status |
 | Memory | VirtualAlloc, VirtualFree | Wine | No project-specific integration test yet |
 | Graphics, audio, input | Wine facilities | Delegated | No project-specific tests yet |
-| Roblox Player | Startup | Fails | Baseline and both expanded relay runs exit STATUS_NOT_SUPPORTED; WinSta succeeds in syscall trace, no Player attach return, one post-WinSta allowlisted HeapFree returned TRUE; no graphics load |
+| Roblox Player | Startup | Fails | Baseline, memory, runtime and filesystem-metadata runs exit STATUS_NOT_SUPPORTED; no selected file API observed, HeapFree returned TRUE; no Player attach return or graphics load |
 | Roblox Player | Login and gameplay | Untested | No successful Player startup |
 
 Partial means only the tested subset is implemented. Named events and custom
