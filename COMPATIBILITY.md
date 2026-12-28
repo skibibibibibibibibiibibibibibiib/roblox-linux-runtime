@@ -15,15 +15,16 @@ does not replace Wine's kernel32 or automatically intercept application calls.
 | Files and directories | Win32 file APIs | Wine | No project-specific integration test yet |
 | Processes | Process creation | Wine | No project-specific integration test yet |
 | Environment | Environment APIs | Wine | Used internally to configure bridge |
-| DLL process attach | PE DLL initialization | Wine | Player DLL attach remains incomplete; nested `winsta.dll` attach returns success |
-| Thread/FLS | FlsGetValue2 export lookup | Missing in Wine 11.23 | Player's `GetProcAddress` returns null; later `FlsAlloc` succeeds; ordinary FLS operations pass |
-| Native hard error | NtRaiseHardError | Stub in Wine 11.23 | Player calls it; ordinary Wine-only PE probe returns `STATUS_NOT_IMPLEMENTED`; relation to Player exit unknown |
-| System information | NtQuerySystemInformation class 0x4d | Synthetic result in Wine 11.23 | Player query returns `STATUS_SUCCESS`; ordinary PE status/length probe passes; module data is not inspected |
+| DLL process attach | PE DLL initialization | Wine | Direct same-thread `MODULE_InitDLL` trace pairs `winsta.dll` return `1`; outer Player attach has no return |
+| Thread/FLS | FlsGetValue2 export lookup | Missing in Wine 11.23 | Ordinary PE observes lookup absent; standard FLS calls and a separate DLL attach pass; Player relevance unknown |
+| Native hard error | NtRaiseHardError | Stub in Wine 11.23 | Ordinary Wine-only PE returns `STATUS_NOT_IMPLEMENTED`; no reliable Windows runtime comparison or causal link established |
+| System information | NtQuerySystemInformation class 0x4d | Historical status-only observation | Earlier trace recorded `STATUS_SUCCESS`; returned data was not read and is outside the active probe suite |
 | Process termination | NtTerminateProcess | Wine | Player explicitly supplies `STATUS_NOT_SUPPORTED`; ordinary child reproduces full status propagation |
 | Diagnostics | Wine syscall summary | Implemented | Tested parser selects class `0x4d` thread and omits syscall pointer arguments |
+| Diagnostics | Attach-gap reduction | Implemented | Synthetic test pairs nested attach calls, omits arguments and compares exit statuses |
 | Memory | VirtualAlloc, VirtualFree | Wine | No project-specific integration test yet |
 | Graphics, audio, input | Wine facilities | Delegated | No project-specific tests yet |
-| Roblox Player | Startup | Fails | During incomplete DLL attach, query succeeds, NtRaiseHardError returns STATUS_NOT_IMPLEMENTED, then Player calls NtTerminateProcess with STATUS_NOT_SUPPORTED; no graphics load |
+| Roblox Player | Startup | Fails | WinSta callback returns success, outer Player attach has no return, and Player exits with STATUS_NOT_SUPPORTED; no graphics load |
 | Roblox Player | Login and gameplay | Untested | No successful Player startup |
 
 Partial means only the tested subset is implemented. Named events and custom

@@ -36,6 +36,8 @@ test: all $(BUILD)/runtime-test $(BUILD)/win32-sync-test
 	python3 tests/unicode_test.py
 	python3 tests/compare_startup_test.py
 	python3 tests/summarize_syscalls_test.py
+	python3 tests/compare_attach_gap_test.py
+	python3 tests/startup_probe_scope_test.py
 
 # Build a real PE test and a reference Windows forwarding DLL using LLVM.
 windows-tests: $(BUILD)/windows-sync.exe $(BUILD)/compatwin.dll
@@ -230,8 +232,8 @@ $(BUILD)/windows-systeminfo-probe.exe: $(BUILD)/windows-systeminfo-probe.obj $(B
 	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
 
 .PHONY: startup-probes
-startup-probes: startup-probe $(BUILD)/windows-fls-probe.exe $(BUILD)/windows-fls-attach-probe.exe $(BUILD)/windows-harderror-probe.exe $(BUILD)/windows-systeminfo-probe.exe
+startup-probes: startup-probe $(BUILD)/windows-fls-probe.exe $(BUILD)/windows-fls-attach-probe.exe $(BUILD)/windows-harderror-probe.exe
 
 .PHONY: startup-probe-test
-startup-probe-test: process-status-test build/windows-startup-probe.exe build/windows-fls-probe.exe build/windows-fls-attach-probe.exe build/windows-harderror-probe.exe build/windows-systeminfo-probe.exe
+startup-probe-test: process-status-test build/windows-startup-probe.exe build/windows-fls-probe.exe build/windows-fls-attach-probe.exe build/windows-harderror-probe.exe
 	python3 tests/wine_startup_probes.py

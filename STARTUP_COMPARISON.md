@@ -105,8 +105,9 @@ lookup:
 - Dynamic attempts to load `verifier.dll` and `GPAPI.dll` returned
   `STATUS_DLL_NOT_FOUND`; the process continued through further DLL
   initialization. Their relevance is not established.
-- `winsta.dll`'s process-attach callback returned success. The outer
-  `RobloxPlayerBeta.dll` attach still has no logged return.
+- The loader logged the `winsta.dll` process-attach wrapper ending. This
+  relay trace does not include the direct callback return value. The outer
+  `RobloxPlayerBeta.dll` attach has no logged return.
 
 After the `winsta.dll` callback, the trace records `NtRaiseHardError`, then
 the Player exits with `0xC00000BB`. A standalone Wine-only PE test calls
@@ -177,6 +178,49 @@ python3 tools/summarize_syscalls.py /path/to/sanitized-wine-loader-seh.log
 
 The summary is a diagnostic aid, not new evidence of causality. It does not
 read system-module data, change Wine behavior, or change the Player.
+
+## Attach-boundary reduction
+
+`tools/compare_attach_gap.py` compares the saved, redacted trace summaries
+with the light Player exit status and pairs same-thread
+`MODULE_InitDLL` call/return markers. It emits only attach boundaries, the
+callback return result when Wine logs it, a count of later target-thread records, and
+the presence of four allowlisted ordinary relay exports. It never prints
+Wine arguments, pointers, raw records or paths. Its synthetic regression
+test checks nested attach pairing, thread selection, status parity and
+pointer omission; `make test` runs it.
+
+The reducer confirms that Wine 11.23's syscall-channel trace contains a
+`winsta.dll` `MODULE_InitDLL` return value of `1` on the Player thread. The
+filtered relay traces show only `process_attach` wrapper start/end markers,
+so their `END` marker alone is not evidence of the callback return value.
+In all three saved diagnostic summaries, the Player status remains
+`0xC00000BB`. The `RobloxPlayerBeta.dll` `MODULE_InitDLL` call has no paired
+return, and its `process_attach` wrapper has no end marker before exit.
+
+After the `winsta.dll` wrapper ends, neither filtered relay trace contains a
+call/return record for the four selected exports (`GetProcAddress`,
+`VirtualProtect`, `FlsAlloc` and `LCMapStringEx`). That is a limit of the
+allowlist, not proof that no other user-mode API ran. The reducer counts six
+and five later target-thread records in the two filtered relay logs and ten
+in the syscall-channel log; those counts describe channel output, not API
+call totals. The syscall-channel trace records the already documented final
+native-call sequence, but still does not reveal the Player's reason for
+terminating. No system-module query data was read or changed during this
+comparison.
+
+The smallest remaining observation gap is therefore the ordinary user-mode
+work inside the still-active Player DLL attach after the nested WinSta
+callback. Expanding full relay tracing previously changed the observed exit
+status, so broader relay logs cannot be treated as baseline behavior. The
+current evidence does not establish a new API failure.
+
+The independent ordinary FLS probes still establish only that Wine 11.23
+does not resolve `FlsGetValue2`, while ordinary FLS operations and a separate
+DLL attach succeed. The hard-error probe independently reproduces Wine's
+`STATUS_NOT_IMPLEMENTED` result. No reliable Windows runtime contract or
+causal connection to the Player's exit was established for either
+observation. No Wine fix is justified.
 
 ## Player trace details
 
@@ -272,9 +316,11 @@ The probe-only test verifies ordinary entry-point execution, checks the
 state changed, verifies ordinary FLS operations, and checks that a separate
 ordinary DLL can complete process attach after looking up the export. On
 Wine 11.23 the export is absent, so its call and last-error behavior remain
-unobserved. It also checks `NtRaiseHardError`'s return, the status and
-returned length for class `0x4d` without reading module entries, and full
-`NtTerminateProcess` status propagation through the process helper.
+unobserved. It also checks `NtRaiseHardError`'s Wine return and full
+`NtTerminateProcess` status propagation through the process helper. The
+default probe suite no longer issues the system-module information query;
+its prior status-only observation remains historical evidence and its
+returned data is outside this investigation.
 
 To reproduce the syscall-channel comparison on a copied prefix, run:
 

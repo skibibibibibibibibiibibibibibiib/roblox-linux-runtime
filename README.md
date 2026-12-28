@@ -7,35 +7,32 @@ operation without Android emulation or a virtual machine.
 **The Roblox Player does not currently start successfully.** A run with
 Wine, DXVK and the bridge, and a fresh Wine-only run, both exited with
 `0xC00000BB` (`STATUS_NOT_SUPPORTED`). The Player files had identical
-SHA-256 hashes. Process creation succeeded. A targeted Wine trace shows the
-Player image and core runtime modules loading, then the process exits. No
-D3D11 or DXGI load or Wine `err:` record was observed. A minimal ordinary x64
-PE in the same Wine prefix reached its entry point and returned a known
-status. A separate probe reproduces a missing `kernelbase.dll` export lookup
-for `FlsGetValue2`, which also appears in the Player trace. The Windows SDK
-declares this export for Windows 10 targets, but its runtime availability and
-the Player's dependency remain unknown. Standard FLS allocation, set, get
-and free operations pass in that probe. The probe also records the export's
-last-error behavior when available. This is a concrete compatibility
-difference, but no evidence links it to the Player exit. The lookup appears
-inside `RobloxPlayerBeta.dll`'s process-attach routine. A separate ordinary
-DLL probe completes process attach after the same missing lookup, showing
-that the lookup alone is not unconditionally fatal to Wine's loader. A
-filtered relay trace preserved the baseline status and showed successful
-memory protection, FLS allocation, `LCMapStringEx` resolution and
-`winsta.dll` attach. A later syscall trace captured the Player querying
-`SystemModuleInformationEx` successfully, receiving `STATUS_NOT_IMPLEMENTED`
-from Wine's `NtRaiseHardError` stub, then explicitly calling
-`NtTerminateProcess` with `STATUS_NOT_SUPPORTED`. Wine 11.23 returns
-synthetic module information for that query. The query data and the Player's
-reason for terminating were not inspected, so causality remains unknown. No
-graphics initialization, login or gameplay has been verified.
+SHA-256 hashes. Process creation succeeds, but no D3D11 or DXGI load or Wine
+`err:` record has been observed. A minimal ordinary x64 PE in the same Wine
+prefix reached its entry point and returned a known status.
 
-The new [`Wine syscall summarizer`](tools/summarize_syscalls.py) extracts the
-target thread's selected syscall names and results without reporting pointer
-arguments or the system-module query buffer. It reproduces the observed
-query, hard-error return and explicit process-exit request from the saved
-trace; it does not identify why the Player selected that exit status.
+Wine 11.23's syscall-channel trace pairs a successful nested `winsta.dll`
+attach callback with return value `1`. The outer `RobloxPlayerBeta.dll`
+attach still has no logged return before the Player calls process
+termination with `STATUS_NOT_SUPPORTED`. Filtered relay and syscall
+diagnostics preserved the baseline exit status. The selected ordinary API
+allowlist has no call records after the WinSta callback, but this does not
+rule out other untraced user-mode calls. The actual reason for termination
+remains unknown.
+
+An independent ordinary PE reproduces the missing `kernelbase.dll`
+`FlsGetValue2` lookup; normal FLS operations and a separate DLL attach pass
+after that lookup. Another ordinary PE reproduces Wine 11.23's
+`NtRaiseHardError` result of `STATUS_NOT_IMPLEMENTED`. Neither observation is
+linked to the Player's exit by current evidence, and no compatibility fix is
+justified. No graphics initialization, login or gameplay has been verified.
+
+The [`Wine syscall summarizer`](tools/summarize_syscalls.py) extracts selected
+syscall names and results without reporting pointer arguments. The
+[`attach-gap reducer`](tools/compare_attach_gap.py) pairs same-thread loader
+attach call/return markers and compares saved diagnostic exit statuses while
+omitting raw arguments and trace lines. Its synthetic regression test runs
+as part of `make test`.
 
 ## Architecture
 
@@ -163,23 +160,21 @@ summary omits file paths and local Wine logs are redacted. Review diagnostics
 before sharing. The active investigation is tracked in
 [issue #1](https://github.com/skibibibibibibibibiibibibibibiib/roblox-linux-runtime/issues/1).
 
-Run the ordinary PE startup, FLS, system-information, hard-error and process
-status checks with `make startup-probe-test` in an environment with Wine,
-Wine development headers/import libraries, Clang and LLD. The hard-error
-probe is intended for Wine diagnostics; do not run it on a Windows desktop.
-The system-information probe reports only status and returned length, not
-module data.
+Run the ordinary PE startup, FLS, hard-error and process-status checks with
+`make startup-probe-test` in an environment with Wine, Wine development
+headers/import libraries, Clang and LLD. The hard-error probe is intended for
+Wine diagnostics; do not run it on a Windows desktop. The default probe suite
+does not issue the system-module information query.
 
 ## Development
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [roadmap](ROADMAP.md).
-Development is ongoing. The Player's attach path now ends with an observed
-explicit `NtTerminateProcess(..., STATUS_NOT_SUPPORTED)` call. The preceding
-`SystemModuleInformationEx` query succeeds, and Wine 11.23 supplies synthetic
-module data for it. That data may be relevant, but it is security-sensitive
-and no attempt will be made to alter it to affect the Player's decision. The
-next step is to look for an independently reproducible, non-security API
-failure in the remaining pre-termination calls. No compatibility fix has
+Development is ongoing. The WinSta callback's successful return is now
+distinguished from its outer loader marker, and the Player DLL's attach still
+has no return. The minimal next step is to identify ordinary user-mode calls
+in the remaining attach interval without broad relay tracing that changes
+the exit status. System-module query data is outside the active investigation
+and is not issued by the default PE probe suite. No compatibility fix has
 been justified yet.
 
 ## AI development transparency

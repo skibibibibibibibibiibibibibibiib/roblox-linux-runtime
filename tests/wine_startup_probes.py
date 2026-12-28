@@ -56,26 +56,7 @@ with tempfile.TemporaryDirectory(prefix="cr-startup-probes-") as directory:
         raise SystemExit(
             "Expected Wine 11.23 STATUS_NOT_IMPLEMENTED (0xc0000002), "
             f"got 0x{status.group(1).lower()}")
-    systeminfo = subprocess.run(
-        [wine, str(root / "build/windows-systeminfo-probe.exe")],
-        cwd=root / "build", env=env, timeout=120,
-        capture_output=True, text=True)
-    if systeminfo.returncode:
-        raise SystemExit(
-            "NtQuerySystemInformation probe exited with Unix status "
-            f"{systeminfo.returncode}")
-    query = re.search(
-        r"NtQuerySystemInformation status=0x([0-9a-fA-F]{8}) "
-        r"length=0x([0-9a-fA-F]{8})", systeminfo.stdout)
-    if not query:
-        raise SystemExit("NtQuerySystemInformation probe did not report a status")
-    if query.group(1).lower() != "00000000" or int(query.group(2), 16) == 0:
-        raise SystemExit(
-            "Expected class 0x4d query to return STATUS_SUCCESS and a length, "
-            f"got status=0x{query.group(1).lower()} length=0x{query.group(2).lower()}")
     print(f"PASS: ordinary PE entry point ran; FlsGetValue2 export {export}; "
           f"last error {last_error}; ordinary FLS operations passed; "
           f"DLL-attach lookup completed with export {attach_observation}")
     print(f"NtRaiseHardError returned 0x{status.group(1).lower()}")
-    print("NtQuerySystemInformation class 0x4d returned "
-          f"0x{query.group(1).lower()}, length 0x{query.group(2).lower()}")
