@@ -184,11 +184,14 @@ module, loader, process and exception diagnostics, and writes redacted local
 traces and a path-free comparison summary.
 
 The registry result does not account for the still-active Player DLL attach.
-The next diagnostic should stop expanding API categories and try sampled
-user-mode execution/call-chain evidence around the attach boundary. The
-current checkout has neither `perf` nor `bpftrace`, so a sampling method still
-needs a small feasibility test before it is adopted. Any concrete candidate
-must be reproduced by an ordinary Windows PE and compared with reliable
-Windows behavior before a Wine fix is considered. The observed module-information
-payload is outside this investigation and will not be changed. No shim has
+No sampled Player launch was performed. `perf`, `bpftrace`, `trace-cmd` and
+`uftrace` are absent in this CachyOS workspace. General perf samples can
+contain instruction pointers or callchains, while aggregate counters cannot
+identify Windows API boundaries. A safe sampling method was not established,
+so there is no sampled exit status to compare with the baseline. The next
+experiment is a controlled comparison with the immediately preceding
+upstream Wine 11.x revision, using the unchanged Player, fresh copy-on-write
+prefixes, and lightweight process-status collection. Details are in
+[STARTUP_COMPARISON.md](STARTUP_COMPARISON.md). The observed
+module-information payload remains outside this investigation. No shim has
 been added to this project.

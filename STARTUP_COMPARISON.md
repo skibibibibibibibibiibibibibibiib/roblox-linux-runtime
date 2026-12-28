@@ -321,6 +321,42 @@ target-thread records are represented only by counts grouped around the
 WinSta attach boundary. A missing allowlisted record still does not prove
 that the corresponding API or a direct native call did not occur.
 
+### Bounded execution-sampling decision
+
+The CachyOS workspace has no `perf`, `bpftrace`, `trace-cmd` or `uftrace`
+executable. The Arch repository packages `perf`, but it is not installed;
+this workspace has no passwordless package-install privileges. The kernel
+reports `perf_event_paranoid=2` here.
+
+General `perf` sampling is not a safe fit for this question: useful profile
+records may include instruction pointers, callchains, register state or stack
+bytes, all explicitly excluded by this investigation
+([`perf_event_open(2)`](https://man.archlinux.org/man/perf_event_open.2.en)).
+Aggregate counter mode could avoid those records, but it reports totals such
+as cycles or task time and cannot identify which Windows API boundary ran.
+Uprobes can be attached to a chosen object-file offset, but that requires
+selecting and locating exact Wine code offsets first
+([kernel uprobe documentation](https://www.kernel.org/doc/html/v7.4/trace/uprobetracer.html)).
+That would add another API-specific probe and would not improve on the
+status-preserving RelayInclude evidence already collected.
+
+No sampled Player launch was performed. Therefore there is no sampled-versus-
+unsampled status comparison and no new evidence about the attach. The
+unsampled fresh-prefix baseline remains `0xC00000BB`; this does not establish
+how sampling would affect it. No compatibility defect or Player progress was
+found through this route.
+
+The remaining evidence gap is better approached with a controlled Wine
+version comparison than with another tracer: run the unchanged Player and
+identical ordinary PE controls on Wine 11.23 and the immediately preceding
+upstream Wine 11.x revision, each from fresh copy-on-write prefixes and with
+lightweight process-status collection. A version-dependent difference would
+give a source range to test against ordinary PEs and documented API behavior.
+If both builds behave identically, that rules out a regression specific to
+that revision pair and gives a stronger basis for selecting the next
+documented compatibility surface. This comparison does not require inspecting
+Player internals or security decisions.
+
 The final repeat used only `+relay,+module`, without `+loaddll`; the target
 thread was identified from the Player attach marker. This avoided collecting
 a DLL inventory. That minimal run therefore did not measure graphics module

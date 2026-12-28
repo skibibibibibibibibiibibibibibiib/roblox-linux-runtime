@@ -31,6 +31,14 @@ not captured, so the status cannot be tied to a specific key. These results do
 not rule out other unobserved user-mode activity. The reason for termination
 remains unknown.
 
+Bounded execution sampling was evaluated and rejected for this investigation.
+This CachyOS workspace exposes the perf-event policy setting
+`perf_event_paranoid=2`, but has no `perf`, `bpftrace`, `trace-cmd` or
+`uftrace` executable. The Arch `perf`
+package is available, but a general sample would expose instruction addresses
+or stacks, while aggregate counters cannot identify API boundaries. No
+sampled Player launch was performed.
+
 An independent ordinary PE reproduces the missing `kernelbase.dll`
 `FlsGetValue2` lookup; normal FLS operations and a separate DLL attach pass
 after that lookup. Another ordinary PE reproduces Wine 11.23's
@@ -197,11 +205,14 @@ wrapper. Two fresh-copy registry metadata traces found only ordinary key
 opens and a close before WinSta; the `0x2` result was reproduced by an
 ordinary PE and matches the documented missing-key outcome. Registry paths
 and values were not recorded. No independently reproduced ordinary API
-incompatibility is tied to the Player's exit. More API allowlists are not the
-next step: the remaining attach gap needs sampled user-mode execution evidence
-or an equivalent low-perturbation call-chain method. This checkout has no
-`perf` or `bpftrace` executable, so that route has not yet been validated
-here. Security-related activity and system-module data remain out of scope.
+incompatibility is tied to the Player's exit. More API allowlists or
+instruction sampling are not the next step. The best next experiment is a
+controlled comparison of the unchanged Player on Wine 11.23 and the
+immediately preceding upstream Wine 11.x revision, each in a fresh
+copy-on-write prefix with lightweight process-status diagnostics. This can
+show whether the failure tracks a Wine change without inspecting Player
+internals. Security-related activity and system-module data remain out of
+scope.
 
 ## AI development transparency
 

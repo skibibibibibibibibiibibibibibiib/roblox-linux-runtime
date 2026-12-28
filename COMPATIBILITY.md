@@ -23,6 +23,7 @@ does not replace Wine's kernel32 or automatically intercept application calls.
 | Process termination | NtTerminateProcess | Wine | Player explicitly supplies `STATUS_NOT_SUPPORTED`; ordinary child reproduces full status propagation |
 | Diagnostics | Wine syscall summary | Implemented | Tested parser selects class `0x4d` thread and omits syscall pointer arguments |
 | Diagnostics | Attach-gap reduction | Implemented | Parses both Wine relay Call/Ret formats, classifies loader/SEH/stub records, applies a second per-profile allowlist before writing, and emits sanitized result classes; memory, runtime, filesystem and registry metadata profiles preserve Player status |
+| Diagnostics | Execution sampling | Not used | `perf` is absent; general samples may contain instruction pointers/callchains, while aggregate counters cannot identify Windows API boundaries; no sampled Player status was measured |
 | Memory | VirtualAlloc, VirtualFree | Wine | No project-specific integration test yet |
 | Graphics, audio, input | Wine facilities | Delegated | No project-specific tests yet |
 | Roblox Player | Startup | Fails | Baseline, memory, runtime, filesystem and registry-metadata runs exit STATUS_NOT_SUPPORTED; registry opens occur before WinSta (one success, one expected missing-key status); no allowlisted registry call after WinSta; no Player attach return or graphics load |

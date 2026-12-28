@@ -16,6 +16,11 @@ successfully, calls the Wine `NtRaiseHardError` stub (which returns
 query. The reason for the Player's decision remains unknown; no module data
 was inspected or changed.
 
+No bounded execution sample was taken. The available general profiling route
+would either expose instruction addresses/stacks or produce aggregate counters
+without Windows API boundaries. A direct Wine-version comparison is the next
+candidate experiment; it does not require Player-internal tracing.
+
 Two additional allowlisted relay traces in copy-on-write prefixes retained
 the same `STATUS_NOT_SUPPORTED` exit. They captured memory, FLS, locale/text
 and synchronization export names without retaining call arguments. Only one

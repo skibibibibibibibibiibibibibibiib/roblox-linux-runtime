@@ -29,14 +29,13 @@ This is a working plan. Update it when tests establish new results.
    ordinary PE reproduction under Wine 11.23. No selected registry call
    appeared inside or after WinSta. The incomplete Player attach remains
    unexplained.
-2. Evaluate a bounded, minimally perturbing way to sample ordinary user-mode
-   execution at Wine API boundaries without recording instruction pointers,
-   arguments, module inventories or protected code. Start with a feasibility
-   test that can confirm whether sampling changes the baseline exit. The
-   current development checkout has neither `perf` nor `bpftrace`; no sampling
-   result is claimed yet. If a safe sampling scope cannot be established,
-   keep the boundary unresolved rather than instrumenting arbitrary Player or
-   anti-cheat code.
+2. Compare the unchanged Player on Wine 11.23 and the immediately preceding
+   upstream Wine 11.x revision. Use the same Player hash, separate fresh
+   copy-on-write prefixes and lightweight process-status collection. Do not
+   collect call stacks, instruction addresses, arguments, module inventories
+   or security-related data. If behavior differs, narrow the upstream source
+   range with ordinary Windows PE controls; if it does not, stop tracing this
+   failure without new evidence.
 3. For any concrete ordinary API failure, build an independent Windows x64 PE
    under Wine 11.23 and compare it with reliable Windows documentation or a
    Windows reference test. Only a relevant demonstrated mismatch justifies a
