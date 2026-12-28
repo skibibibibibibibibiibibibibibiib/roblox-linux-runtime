@@ -199,9 +199,17 @@ $(BUILD)/windows-fls-probe.obj: tests/windows_fls_probe.c | $(BUILD)
 $(BUILD)/windows-fls-probe.exe: $(BUILD)/windows-fls-probe.obj $(BUILD)/fls-kernel32.lib
 	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
 
+$(BUILD)/windows-fls-attach-probe.dll: tests/windows_fls_attach_probe.c $(BUILD)/startup-kernel32.lib | $(BUILD)
+	$(CLANG) --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -c $< -o $(BUILD)/windows-fls-attach-probe-dll.obj
+	$(LLD_LINK) /dll /entry:DllMain /nodefaultlib /out:$@ $(BUILD)/windows-fls-attach-probe-dll.obj $(BUILD)/startup-kernel32.lib
+
+$(BUILD)/windows-fls-attach-probe.exe: tests/windows_fls_attach_probe.c $(BUILD)/windows-fls-attach-probe.dll $(BUILD)/startup-kernel32.lib
+	$(CLANG) --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -c $< -DATTACH_PROBE_EXE -o $(BUILD)/windows-fls-attach-probe-exe.obj
+	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $(BUILD)/windows-fls-attach-probe-exe.obj $(BUILD)/startup-kernel32.lib
+
 .PHONY: startup-probes
-startup-probes: startup-probe $(BUILD)/windows-fls-probe.exe
+startup-probes: startup-probe $(BUILD)/windows-fls-probe.exe $(BUILD)/windows-fls-attach-probe.exe
 
 .PHONY: startup-probe-test
-startup-probe-test: build/windows-startup-probe.exe build/windows-fls-probe.exe
+startup-probe-test: build/windows-startup-probe.exe build/windows-fls-probe.exe build/windows-fls-attach-probe.exe
 	python3 tests/wine_startup_probes.py

@@ -49,7 +49,10 @@ does not establish the cause of failure.
 Wine owns ordinary Windows API exports and their behavior. The startup
 investigation observed and independently reproduced a missing dynamic lookup
 for `FlsGetValue2` in Wine 11.23 while standard FLS operations passed. This
-project does not add a bridge shim for that export. If the behavior is shown
-to affect an application, a narrowly scoped Wine implementation and focused
-Wine tests are the appropriate candidate. The current evidence does not tie
-the lookup to the Roblox Player exit.
+project does not add a bridge shim for that export. An ordinary test DLL also
+completed process attach after the missing lookup, which shows the lookup
+alone is not unconditionally fatal to Wine's loader. The current evidence
+does not establish how the Player DLL handles the null result or tie the
+lookup to the Player exit. If a concrete behavior gap is established, a
+narrowly scoped Wine implementation and focused Wine tests are the appropriate
+candidate.

@@ -37,5 +37,8 @@ No gameplay has been verified.
 The same-prefix startup comparison establishes that a minimal Windows x64
 executable reaches its entry point under Wine 11.23. It also reproduces a
 missing `FlsGetValue2` lookup while ordinary FLS operations pass. The Player
-requests that export, but its role in the Player exit remains unknown. See
+lookup occurs during `RobloxPlayerBeta.dll` process attach. An ordinary test
+DLL completes its own process attach after the same missing lookup, so the
+lookup alone is not unconditionally fatal to Wine's loader. The Player's
+handling of the missing result and its role in the exit remain unknown. See
 [STARTUP_COMPARISON.md](STARTUP_COMPARISON.md).

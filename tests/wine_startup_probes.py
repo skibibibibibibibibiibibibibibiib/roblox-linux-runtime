@@ -31,5 +31,16 @@ with tempfile.TemporaryDirectory(prefix="cr-startup-probes-") as directory:
         export, last_error = "present", "preserved"
     else:
         export, last_error = "present", "changed"
+    attach = subprocess.run(
+        [wine, str(root / "build/windows-fls-attach-probe.exe")],
+        cwd=root / "build", env=env, timeout=120)
+    accepted_attach_statuses = (0x51B7 & 0xff, 0x51B8 & 0xff)
+    if attach.returncode not in accepted_attach_statuses:
+        raise SystemExit(
+            f"FLS DLL-attach probe failed with Unix status {attach.returncode}")
+    attach_observation = (
+        "missing (0x51B7 sentinel)" if attach.returncode == (0x51B7 & 0xff)
+        else "present (0x51B8 sentinel)")
     print(f"PASS: ordinary PE entry point ran; FlsGetValue2 export {export}; "
-          f"last error {last_error}; ordinary FLS operations passed")
+          f"last error {last_error}; ordinary FLS operations passed; "
+          f"DLL-attach lookup completed with export {attach_observation}")

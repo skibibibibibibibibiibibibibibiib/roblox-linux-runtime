@@ -17,7 +17,7 @@ jobs:
       - name: Native tests
         run: make test
       - name: Build Windows x64 tests and bridges
-        run: make windows-tests bridge bridge-v2 build/windows-startup-probe.exe build/windows-fls-probe.exe
+        run: make windows-tests bridge bridge-v2 build/windows-startup-probe.exe build/windows-fls-probe.exe build/windows-fls-attach-probe.exe
   wine-integration:
     runs-on: ubuntu-24.04
     steps:

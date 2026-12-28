@@ -17,8 +17,13 @@ execution and the basic process status path in that environment.
 A separate ordinary PE looked for `FlsGetValue2` in `kernelbase.dll`.
 Wine 11.23 did not export it. The probe then successfully used
 `FlsAlloc`, `FlsSetValue`, `FlsGetValue` and `FlsFree`. The Player trace
-contains the same missing-export lookup. No evidence currently shows
-whether this lookup is optional for the Player or contributes to its exit.
+contains the same missing-export lookup during
+`RobloxPlayerBeta.dll`'s `DLL_PROCESS_ATTACH`; no matching return from that
+attach call appears before process exit. A separate ordinary test DLL
+performs the same lookup during its own `DLL_PROCESS_ATTACH` and completes
+successfully under Wine 11.23. This shows the missing lookup alone is not
+unconditionally fatal to Wine's loader. It does not show how the Player uses
+the null result or whether that behavior contributes to its exit.
 
 The Player image and the shared `ntdll.dll`, `kernelbase.dll` and
 `kernel32.dll` modules load. There are no Wine `err:` records and no
@@ -48,8 +53,10 @@ The command does not install or modify Roblox binaries. It captures Wine
 module, loader, process and exception diagnostics, and writes redacted local
 traces and a path-free comparison summary.
 
-The next task is to verify the Windows version contract and behavior of
-`FlsGetValue2`, then determine whether the Player depends on that lookup.
-If a relevant behavior is confirmed, the narrow candidate belongs in Wine's
-`kernelbase.dll` implementation and should have a focused ordinary PE test.
-No shim has been added to this project.
+The next task is to establish what the Player does after the failed lookup
+and whether this build expects a runtime contract unavailable in Wine 11.23.
+The existing ordinary PE tests cover the missing lookup and successful
+standard FLS operations but cannot determine the Player's use of the null
+result. If a concrete behavior gap is confirmed, the narrow candidate belongs
+in Wine's `kernelbase.dll` implementation and should have a focused ordinary
+PE test. No shim has been added to this project.

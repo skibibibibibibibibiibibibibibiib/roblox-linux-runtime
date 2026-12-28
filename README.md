@@ -17,7 +17,11 @@ declares this export for Windows 10 targets, but its runtime availability and
 the Player's dependency remain unknown. Standard FLS allocation, set, get
 and free operations pass in that probe. The probe also records the export's
 last-error behavior when available. This is a concrete compatibility
-difference, but no evidence links it to the Player exit. The nearby
+difference, but no evidence links it to the Player exit. The lookup appears
+inside `RobloxPlayerBeta.dll`'s process-attach routine. A separate ordinary
+DLL probe completes process attach after the same missing lookup, showing
+that the lookup alone is not unconditionally fatal to Wine's loader. The
+Player's handling of the null result is still unknown. The nearby
 `NtRaiseHardError` stub
 notice also has no established connection. No login or gameplay has been
 verified.
@@ -148,11 +152,11 @@ before sharing. The active investigation is tracked in
 ## Development
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [roadmap](ROADMAP.md).
-Development is ongoing. The next Player-specific step is to determine
-whether the independently reproduced missing `FlsGetValue2` export is
-required by this Player build. The project will only propose a Wine-owned
-compatibility change after verifying its Windows behavior. Roblox binaries
-and protections remain unchanged.
+Development is ongoing. The next Player-specific step is to determine what
+the Player does after the missing `FlsGetValue2` lookup during DLL process
+attach. The project will only propose a Wine-owned compatibility change
+after verifying a concrete Windows behavior gap. Roblox binaries and
+protections remain unchanged.
 
 ## AI development transparency
 

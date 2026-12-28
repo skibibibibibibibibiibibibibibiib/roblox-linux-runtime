@@ -13,15 +13,17 @@ This is a working plan. Update it when tests establish new results.
 ## Next
 
 1. Track the work in [issue #1](https://github.com/skibibibibibibibibiibibibibibiib/roblox-linux-runtime/issues/1).
-   Confirm runtime availability and behavior of the missing `FlsGetValue2`
-   export. The Windows SDK declares it for Windows 10 targets. The standalone
-   probe shows it is absent in Wine 11.23 while ordinary FLS operations succeed.
-2. Determine whether the Player relies on that lookup or treats it as an
-   optional optimization. Its presence in the trace does not establish a
-   connection to the exit status.
-3. If a Windows reference confirms a specific compatibility gap, propose a
-   focused Wine `kernelbase.dll` export and test. Rerun Player startup only
-   when a relevant change is supported by evidence.
+   A same-prefix ordinary DLL probe now confirms that a missing
+   `FlsGetValue2` lookup can complete successfully during `DLL_PROCESS_ATTACH`
+   on Wine 11.23. The Player lookup occurs during
+   `RobloxPlayerBeta.dll` process attach, but its use of the null result is
+   unknown.
+2. Identify what the Player does after the lookup and what its attach routine
+   requires next. Use non-invasive diagnostics or a Windows reference to
+   distinguish a required API contract from an optional lookup.
+3. If a specific Windows behavior gap is established, propose a focused Wine
+   `kernelbase.dll` implementation and ordinary PE test. Rerun Player startup
+   only when a relevant change is supported by evidence.
 
 ## Later, when justified
 

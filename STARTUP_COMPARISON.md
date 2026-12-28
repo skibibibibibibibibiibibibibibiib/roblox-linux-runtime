@@ -4,18 +4,20 @@
 
 Wine 11.23 ran the unchanged Player and two ordinary x64 PE probes in the
 same fresh Wine prefix, using the same process status helper and
-`+module,+loaddll,+seh,+process` diagnostics.
+`+module,+loaddll,+seh,+process` diagnostics. A follow-up DLL-attach probe
+ran separately in a temporary prefix under the same Wine 11.23 build.
 
 | Target | Process / image | Entry point | Windows exit code | Relevant observation |
 |---|---|---|---|---|
 | Official Player | Created / loaded | Not established | `0xC00000BB` | No D3D11 or DXGI load; one missing `FlsGetValue2` lookup |
 | Minimal startup probe | Created / loaded | Confirmed by its sentinel exit | `0x000051A7` | `GetModuleHandleW(NULL)` succeeded |
 | FLS probe | Created / loaded | Confirmed by its encoded result | `0x000051A7` | `FlsGetValue2` lookup absent; ordinary FLS operations passed |
+| DLL-attach probe | Created / loaded | Confirmed by its sentinel exit | `0x51B7` sentinel (low byte observed) | Separate prefix; DLL process attach completed after the same missing lookup |
 
-All three traces show `ntdll.dll`, `kernelbase.dll` and `kernel32.dll`
-loading in the target thread. Neither probe loaded D3D11 or DXGI. The status
-helper returned its own success status after retrieving each target's full
-Windows exit code.
+All three same-prefix traces show `ntdll.dll`, `kernelbase.dll` and
+`kernel32.dll` loading in the target thread. Neither ordinary probe loaded
+D3D11 or DXGI. The status helper returned its own success status after
+retrieving each same-prefix target's full Windows exit code.
 
 The minimal startup probe calls `GetModuleHandleW(NULL)` from its entry
 point, then exits with `0x51A7` if the call succeeds. This confirms that
@@ -34,6 +36,29 @@ is documented. The Microsoft-maintained Windows SDK headers also declare
 That compile-time guard does not establish its runtime availability on every
 Windows 10 version or the Player's dependency on it. The probe makes no claim
 about the full Windows runtime contract for the export.
+
+## DLL process-attach follow-up
+
+In the Player trace, Wine logs the missing `FlsGetValue2` lookup between the
+`PROCESS_ATTACH` call for `RobloxPlayerBeta.dll` and the later exit. No
+matching `MODULE_InitDLL ... RETURN` for that Player DLL appears before the
+process ends. This locates the lookup during that DLL's process-attach work;
+it does not identify what the Player does with the null result.
+
+The new ordinary PE test loads a small test DLL. That DLL performs the same
+dynamic `FlsGetValue2` lookup from its own `DllMain` during
+`DLL_PROCESS_ATTACH`, records whether the export was found, and returns
+success. The executable then reads the observation and exits with sentinel
+`0x51B7` when the export is absent. Direct Wine process status exposes the
+low byte; the test observed `0xB7`. On Wine 11.23 that matches the
+missing-export sentinel, so an ordinary DLL can complete process attach
+after this lookup. This
+rules out the missing lookup being unconditionally fatal to Wine's loader;
+it does not establish that the Player handles its missing result safely.
+
+The probe does not call `FlsGetValue2` when absent and does not change the
+Player or Wine installation. It tests the lookup and loader continuation
+only.
 
 ## Player trace details
 
@@ -59,17 +84,22 @@ point.
   both in the Player trace and in an independent executable.
 - The standard FLS allocation, set, get and free operations pass after the
   missing-export lookup in the independent test.
+- An ordinary test DLL completes `DLL_PROCESS_ATTACH` after the missing
+  lookup and its containing PE returns the expected sentinel low byte.
+- The Player's lookup occurs during `RobloxPlayerBeta.dll` process attach;
+  the log contains no return from that attach routine before process exit.
 - The same exit status remains specific to the Player in these tests.
 - Neither bridge nor graphics initialization is observed in the Player run.
 
 ## What remains unknown
 
 It is unknown whether the Player requires `FlsGetValue2`, falls back to
-other FLS functions, or treats its absence as optional. Its missing lookup
-does not by itself explain `STATUS_NOT_SUPPORTED`. The hard-error stub
-notice also has no established causal link. No Player entry-point execution
-or graphics initialization was observed, and no login or gameplay was
-verified.
+other FLS functions, or treats its absence as optional. The ordinary DLL
+probe shows that the lookup alone need not prevent process attach, but does
+not reproduce the Player DLL's handling of the null result. This still does
+not explain `STATUS_NOT_SUPPORTED`. The hard-error stub notice has no
+established causal link. No Player entry-point execution or graphics
+initialization was observed, and no login or gameplay was verified.
 
 ## Narrow compatibility proposal
 
@@ -106,5 +136,7 @@ make startup-probe-test
 
 The probe-only test verifies ordinary entry-point execution, checks the
 `FlsGetValue2` lookup result, calls it if present, records whether last-error
-state changed, and verifies ordinary FLS operations. On Wine 11.23 the export
-is absent, so its call and last-error behavior remain unobserved.
+state changed, verifies ordinary FLS operations, and checks that a separate
+ordinary DLL can complete process attach after looking up the export. On
+Wine 11.23 the export is absent, so its call and last-error behavior remain
+unobserved.
