@@ -53,9 +53,13 @@ result = {
     "ordinary_probe_missing_fls_get_value2_lookup_observed":
         fls_result["fls_get_value2_missing_lookup_observed"],
     "fls_get_value2_export_present": (
-        fls_result["windows_exit_code"] == "0x000051a8"),
-    "ordinary_fls_fallback_passed": (
-        fls_result["windows_exit_code"] in {"0x000051a7", "0x000051a8"}),
+        fls_result["windows_exit_code"] in {"0x000051a8", "0x000051a9"}),
+    "fls_get_value2_preserved_last_error": (
+        True if fls_result["windows_exit_code"] == "0x000051a8" else
+        False if fls_result["windows_exit_code"] == "0x000051a9" else None),
+    "ordinary_fls_operations_passed": (
+        fls_result["windows_exit_code"] in {
+            "0x000051a7", "0x000051a8", "0x000051a9"}),
     "common_core_runtime_modules": sorted(player_modules & probe_modules),
     "ordinary_entry_point_confirmed_by_sentinel_exit":
         probe_result["expected_exit_code_observed"] is True,
@@ -67,5 +71,5 @@ if not probe_result["windows_process_created"] or not probe_result["target_image
     raise SystemExit("ordinary PE process or image load failed")
 if not result["ordinary_entry_point_confirmed_by_sentinel_exit"]:
     raise SystemExit("ordinary PE entry-point sentinel was not observed")
-if not result["ordinary_fls_fallback_passed"]:
+if not result["ordinary_fls_operations_passed"]:
     raise SystemExit("ordinary FLS API probe failed")

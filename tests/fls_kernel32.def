@@ -6,4 +6,6 @@ EXPORTS
  FlsFree
  FlsGetValue
  FlsSetValue
+ SetLastError
+ GetLastError
  ExitProcess

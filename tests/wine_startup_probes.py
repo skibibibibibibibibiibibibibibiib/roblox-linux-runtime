@@ -22,7 +22,14 @@ with tempfile.TemporaryDirectory(prefix="cr-startup-probes-") as directory:
     fls = subprocess.run(
         [wine, str(root / "build/windows-fls-probe.exe")],
         cwd=root / "build", env=env, timeout=120)
-    if fls.returncode not in (0x51A7 & 0xff, 0x51A8 & 0xff):
+    accepted_fls_statuses = (0x51A7 & 0xff, 0x51A8 & 0xff, 0x51A9 & 0xff)
+    if fls.returncode not in accepted_fls_statuses:
         raise SystemExit(f"FLS probe failed with Unix status {fls.returncode}")
-    export = "missing" if fls.returncode == (0x51A7 & 0xff) else "present"
-    print(f"PASS: ordinary PE entry point ran; FlsGetValue2 export {export}; FLS fallback passed")
+    if fls.returncode == (0x51A7 & 0xff):
+        export, last_error = "missing", "not observable"
+    elif fls.returncode == (0x51A8 & 0xff):
+        export, last_error = "present", "preserved"
+    else:
+        export, last_error = "present", "changed"
+    print(f"PASS: ordinary PE entry point ran; FlsGetValue2 export {export}; "
+          f"last error {last_error}; ordinary FLS operations passed")

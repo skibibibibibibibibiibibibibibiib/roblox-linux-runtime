@@ -105,4 +105,6 @@ make startup-probe-test
 ```
 
 The probe-only test verifies ordinary entry-point execution, checks the
-`FlsGetValue2` lookup result and exercises the ordinary FLS fallback.
+`FlsGetValue2` lookup result, calls it if present, records whether last-error
+state changed, and verifies ordinary FLS operations. On Wine 11.23 the export
+is absent, so its call and last-error behavior remain unobserved.

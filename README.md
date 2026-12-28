@@ -15,7 +15,8 @@ status. A separate probe reproduces a missing `kernelbase.dll` export lookup
 for `FlsGetValue2`, which also appears in the Player trace. The Windows SDK
 declares this export for Windows 10 targets, but its runtime availability and
 the Player's dependency remain unknown. Standard FLS allocation, set, get
-and free operations pass in that probe. This is a concrete compatibility
+and free operations pass in that probe. The probe also records the export's
+last-error behavior when available. This is a concrete compatibility
 difference, but no evidence links it to the Player exit. The nearby
 `NtRaiseHardError` stub
 notice also has no established connection. No login or gameplay has been
