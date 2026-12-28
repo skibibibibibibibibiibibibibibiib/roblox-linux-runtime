@@ -4,11 +4,15 @@ An ongoing experiment in running the official Windows Roblox Player on Linux
 using Wine and a Linux-backed integration layer. The goal is native desktop
 operation without Android emulation or a virtual machine.
 
-**The Roblox Player does not currently start successfully.** The official
-installer placed the Player on disk, but two direct launches exited with
-`0xC00000BB` (`STATUS_NOT_SUPPORTED`). No DXVK initialization log appeared.
-The bridge was running during the final attempt and recorded no Player calls.
-The exact cause remains unknown. No login or gameplay has been verified.
+**The Roblox Player does not currently start successfully.** A run with
+Wine, DXVK and the bridge, and a fresh Wine-only run, both exited with
+`0xC00000BB` (`STATUS_NOT_SUPPORTED`). The Player files had identical
+SHA-256 hashes. Process creation succeeded. A targeted Wine loader trace
+recorded the Player image and Windows runtime modules loading, then the
+process exited. It recorded no D3D11 or DXGI load and no Wine `err:` lines.
+One `NtRaiseHardError` stub notice appeared near exit, but its connection to
+the status is unknown. The bridge recorded no Player calls. No login or
+gameplay has been verified.
 
 ## Architecture
 
@@ -26,8 +30,8 @@ The exact cause remains unknown. No login or gameplay has been verified.
   the Player.
 
 See [architecture decisions](docs/architecture.md), the
-[compatibility matrix](COMPATIBILITY.md), [graphics tests](GUI.md) and
-[Player startup record](STARTUP_COMPARISON.md).
+[compatibility matrix](COMPATIBILITY.md), [graphics tests](GUI.md) and the
+[Player startup comparison](STARTUP_COMPARISON.md).
 
 ## Verified scope
 
@@ -64,7 +68,10 @@ make integration-v2
 
 Set `WINE` to a Wine executable path if it is not on PATH. The integration
 tests use temporary Wine prefixes. The v2 test checks Linux dispatch and
-session cleanup as well as Windows test results.
+session cleanup as well as Windows test results. With Wine development
+headers and libraries available, `make process-status-test` verifies that
+the status helper can retrieve a Windows child's exit code. Its child is a
+synthetic test executable and does not reproduce the Player failure.
 
 The GUI build also needs Wine development headers and import libraries.
 See [GUI.md](GUI.md) for paths, DXVK setup, isolated Xvfb tests and the
@@ -93,6 +100,27 @@ The desktop may require selecting the entry as the Roblox URI handler.
 The launcher accepts `--wine` and `--uri`. Persistent settings can be put
 in `~/.config/roblox-linux-runtime/launcher.conf` with `player` and `wine`
 entries.
+
+## Startup diagnosis
+
+The comparison and current evidence are in
+[STARTUP_COMPARISON.md](STARTUP_COMPARISON.md). To repeat a non-invasive
+Wine loader and exception trace with an initialized Wine prefix, an existing
+unmodified Player file and the process status helper:
+
+```sh
+make process-status
+python3 tools/player_trace.py \
+  --wine /path/to/wine \
+  --prefix /path/to/clean-prefix \
+  --player /path/to/RobloxPlayerBeta.exe \
+  --helper build/process-status.exe \
+  --output /tmp/roblox-player-trace
+```
+
+The trace tool clears bridge and DXVK environment variables. Use a prefix
+without DXVK installed or enabled. The output summary omits file paths and
+the local Wine log is redacted. Review any diagnostic output before sharing.
 
 ## Development
 

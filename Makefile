@@ -34,6 +34,7 @@ test: all $(BUILD)/runtime-test $(BUILD)/win32-sync-test
 	./$(BUILD)/roblox-linux-launcher --abi-self-test
 	python3 tests/launcher_test.py
 	python3 tests/unicode_test.py
+	python3 tests/compare_startup_test.py
 
 # Build a real PE test and a reference Windows forwarding DLL using LLVM.
 windows-tests: $(BUILD)/windows-sync.exe $(BUILD)/compatwin.dll
@@ -165,3 +166,14 @@ $(BUILD)/process-status.obj: tools/process_status.c | $(BUILD)
 
 $(BUILD)/process-status.exe: $(BUILD)/process-status.obj
 	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $< $(WINE_LIB)/libkernel32.a
+
+# This exercises status reporting with a synthetic child, not the Player.
+.PHONY: process-status-test
+process-status-test: process-status $(BUILD)/status-child.exe
+	python3 tests/wine_process_status.py
+
+$(BUILD)/status-child.obj: tests/windows_status_child.c | $(BUILD)
+	$(CLANG) --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -c $< -o $@
+
+$(BUILD)/status-child.exe: $(BUILD)/status-child.obj $(BUILD)/kernel32.lib
+	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^

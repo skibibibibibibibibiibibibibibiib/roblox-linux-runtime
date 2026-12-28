@@ -2,48 +2,53 @@
 
 ## Observed result
 
-The official installer was run in a dedicated Wine 11.23 prefix on KDE
-Wayland. It placed the official x64 Player in the prefix. The installer
-returned 7 and its log reported that the client did not signal startup.
+The official installer placed the official x64 Player in a dedicated Wine
+11.23 prefix. It returned 7 and its log reported that the client did not
+signal startup.
 
-A direct Player launch returned Unix exit status 187. A second launch using
-the standard Win32 process-status helper returned the full Windows exit code
-**0xC00000BB (STATUS_NOT_SUPPORTED)**. A repeat with the v2 bridge server
-running returned the same status.
+A direct Player launch and a launch through the Win32 process status helper
+returned the Windows exit code **0xC00000BB (STATUS_NOT_SUPPORTED)**. A
+Wine plus DXVK run with the v2 bridge active returned the same status as a
+fresh Wine-only run. The two installed Player executables had identical
+SHA-256 hashes.
 
-No DXVK log was created for these launches. There is no evidence of D3D11
-device creation or a bridge API call by the Player. The separately verified
-RTX 5070/Wayland D3D11 test therefore does not establish Player graphics
-initialization.
+## Last observable stage
 
-The status is generic. The captured logs do not identify a specific missing
-Windows API or establish the cause of the exit. No protection mechanism or
-Player binary was modified. No compatibility shim was added on the basis of
-an unconfirmed cause.
+Wine's targeted `+loaddll,+seh` trace showed the Player executable image and
+Windows runtime modules loading. The helper created the process and retrieved
+its status. No D3D11 or DXGI module load, bridge call or Player startup log
+was observed. The trace contains no Wine `err:` records.
 
-## Next implementation task
+A Wine `NtRaiseHardError` stub notice appeared near process exit. The trace
+does not establish that it caused the status. Image loading also does not
+prove that the application's main entry point ran.
 
-Obtain a documented, ordinary Windows API failure or a minimal independent
-reproduction that returns the same status. Implement and test the specific
-capability in Wine or the project only once the failure is identified.
-If the application rejects the environment as a protected-client policy,
-respect that boundary.
+The exact cause remains unknown. No specific missing API, dependency failure
+or independently reproduced Wine compatibility problem has been identified.
+No login or gameplay was verified.
 
 ## Reproduction
 
-Build the status helper using `make process-status` with the Wine development
-paths configured as in [GUI.md](GUI.md). The startup runner accepts an
-existing official Player path and the helper:
+The startup comparison and its findings are in
+[STARTUP_COMPARISON.md](STARTUP_COMPARISON.md). To collect a scoped trace from
+an initialized Wine prefix and an existing unmodified Player:
 
 ```sh
-python3 tools/player_startup.py \
-  --wine /path/to/wine --wineserver /path/to/wineserver \
-  --dxvk /path/to/dxvk/x64 --prefix /path/to/dedicated-prefix \
+make process-status
+python3 tools/player_trace.py \
+  --wine /path/to/wine \
+  --prefix /path/to/clean-prefix \
   --player /path/to/RobloxPlayerBeta.exe \
-  --status-helper build/process-status.exe --output /path/to/new-results
+  --helper build/process-status.exe \
+  --output /tmp/roblox-player-trace
 ```
 
-The helper uses CreateProcessW and GetExitCodeProcess with the ordinary
-`-app` launch argument. The runner starts the local bridge service and
-configures DXVK in the dedicated prefix. It does not inject the bridge into
-the Player. An authenticated experience launch was not tested.
+Use a dedicated Wine prefix without DXVK or the project bridge configured.
+The trace helper does not install or modify the Player. It removes bridge
+and DXVK environment variables for the run, captures Wine loader and
+exception records, and writes a compact summary plus a redacted local log.
+Review diagnostic data before sharing it.
+
+To repeat the fresh-prefix installer comparison, use
+`tools/clean_baseline.py`. It requires Wine, wineserver, a process status
+helper and a new prefix path.

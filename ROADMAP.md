@@ -12,13 +12,14 @@ This is a working plan. Update it when tests establish new results.
 
 ## Next
 
-1. Identify a documented Windows capability failure with an independent
-   minimal reproduction. The Player's `STATUS_NOT_SUPPORTED` alone does not
-   identify the failing component.
-2. Implement or report the demonstrated gap in the appropriate component.
-   Add a Windows integration test and rerun the existing suites.
-3. Recheck unmodified Player startup only when a relevant fix is supported
-   by evidence. Record the observed result and stop at protection boundaries.
+1. Review the early loader trace and determine whether any documented
+   Windows capability failure can be reproduced with an ordinary minimal
+   executable. The `NtRaiseHardError` stub notice is a lead only.
+2. If a specific behavior is reproduced, identify whether Wine or this
+   project owns it. Add a focused Windows integration test before changing
+   the runtime.
+3. Repeat unmodified Player startup only when evidence supports a relevant
+   change. Record the result and respect application protection boundaries.
 
 ## Later, when justified
 
