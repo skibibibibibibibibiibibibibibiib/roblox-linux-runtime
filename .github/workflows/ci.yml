@@ -23,6 +23,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install Wine and build dependencies
-        run: sudo apt-get update && sudo apt-get install -y g++ make python3 clang lld wine wine64 xvfb xauth
+        run: sudo apt-get update && sudo apt-get install -y g++ make python3 clang lld wine wine64 libwine-dev xvfb xauth
       - name: Windows integration tests
         run: xvfb-run -a make startup-probe-test integration-test integration-v2

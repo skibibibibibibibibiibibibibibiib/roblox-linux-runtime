@@ -156,9 +156,10 @@ before sharing. The active investigation is tracked in
 
 Run the ordinary PE startup, FLS, system-information, hard-error and process
 status checks with `make startup-probe-test` in an environment with Wine,
-Clang and LLD. The hard-error probe is intended for Wine diagnostics; do not
-run it on a Windows desktop. The system-information probe reports only
-status and returned length, not module data.
+Wine development headers/import libraries, Clang and LLD. The hard-error
+probe is intended for Wine diagnostics; do not run it on a Windows desktop.
+The system-information probe reports only status and returned length, not
+module data.
 
 ## Development
 

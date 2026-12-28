@@ -135,8 +135,8 @@ $(BUILD)/v2/windows-crash.exe: $(BUILD)/v2/windows-crash.obj $(BUILD)/v2/compatw
 	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
 
 # Wine development headers and import libraries (override for a local build).
-WINE_INCLUDE ?= /usr/include/wine
-WINE_LIB ?= /usr/lib/wine/x86_64-windows
+WINE_INCLUDE ?= $(if $(wildcard /usr/include/wine/windows/windows.h),/usr/include/wine,/usr/include/wine/wine)
+WINE_LIB ?= $(if $(wildcard /usr/lib/wine/x86_64-windows/libkernel32.a),/usr/lib/wine/x86_64-windows,/usr/lib/x86_64-linux-gnu/wine/x86_64-windows)
 GUI_FLAGS := --target=x86_64-pc-windows-msvc -fms-extensions -ffreestanding -fno-stack-protector -O2
 
 .PHONY: gui gui-test
