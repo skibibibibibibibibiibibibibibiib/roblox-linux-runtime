@@ -169,13 +169,19 @@ $(BUILD)/process-status.exe: $(BUILD)/process-status.obj
 
 # This exercises status reporting with a synthetic child, not the Player.
 .PHONY: process-status-test
-process-status-test: process-status $(BUILD)/status-child.exe
+process-status-test: process-status $(BUILD)/status-child.exe $(BUILD)/status-ntterminate-child.exe
 	python3 tests/wine_process_status.py
 
 $(BUILD)/status-child.obj: tests/windows_status_child.c | $(BUILD)
 	$(CLANG) --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -c $< -o $@
 
 $(BUILD)/status-child.exe: $(BUILD)/status-child.obj $(BUILD)/kernel32.lib
+	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
+
+$(BUILD)/status-ntterminate-child.obj: tests/windows_ntterminate_child.c | $(BUILD)
+	$(CLANG) --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -c $< -o $@
+
+$(BUILD)/status-ntterminate-child.exe: $(BUILD)/status-ntterminate-child.obj $(BUILD)/startup-kernel32.lib $(BUILD)/startup-ntdll.lib
 	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
 
 .PHONY: startup-probe
@@ -207,9 +213,24 @@ $(BUILD)/windows-fls-attach-probe.exe: tests/windows_fls_attach_probe.c $(BUILD)
 	$(CLANG) --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -c $< -DATTACH_PROBE_EXE -o $(BUILD)/windows-fls-attach-probe-exe.obj
 	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $(BUILD)/windows-fls-attach-probe-exe.obj $(BUILD)/startup-kernel32.lib
 
+$(BUILD)/startup-ntdll.lib: tests/startup_ntdll.def | $(BUILD)
+	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@
+
+$(BUILD)/windows-harderror-probe.obj: tests/windows_harderror_probe.c | $(BUILD)
+	$(CLANG) --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -c $< -o $@
+
+$(BUILD)/windows-harderror-probe.exe: $(BUILD)/windows-harderror-probe.obj $(BUILD)/startup-kernel32.lib $(BUILD)/startup-ntdll.lib
+	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
+
+$(BUILD)/windows-systeminfo-probe.obj: tests/windows_systeminfo_probe.c | $(BUILD)
+	$(CLANG) --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -c $< -o $@
+
+$(BUILD)/windows-systeminfo-probe.exe: $(BUILD)/windows-systeminfo-probe.obj $(BUILD)/startup-kernel32.lib $(BUILD)/startup-ntdll.lib
+	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
+
 .PHONY: startup-probes
-startup-probes: startup-probe $(BUILD)/windows-fls-probe.exe $(BUILD)/windows-fls-attach-probe.exe
+startup-probes: startup-probe $(BUILD)/windows-fls-probe.exe $(BUILD)/windows-fls-attach-probe.exe $(BUILD)/windows-harderror-probe.exe $(BUILD)/windows-systeminfo-probe.exe
 
 .PHONY: startup-probe-test
-startup-probe-test: build/windows-startup-probe.exe build/windows-fls-probe.exe build/windows-fls-attach-probe.exe
+startup-probe-test: process-status-test build/windows-startup-probe.exe build/windows-fls-probe.exe build/windows-fls-attach-probe.exe build/windows-harderror-probe.exe build/windows-systeminfo-probe.exe
 	python3 tests/wine_startup_probes.py

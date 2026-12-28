@@ -78,6 +78,84 @@ stub notice present. Treat the relay run as call-sequence evidence only; its
 exit status is not a baseline result. The differing statuses do not establish
 that `NtRaiseHardError` causes either result.
 
+## Filtered relay follow-up
+
+Wine 11.23 supports a semicolon-separated `RelayInclude` value under
+`HKCU\Software\Wine\Debug`; the relay implementation reads that list and
+filters function tracing by DLL and export name
+([Wine 11.23 relay source](https://github.com/wine-mirror/wine/blob/wine-11.23/dlls/ntdll/relay.c#L147-L217)).
+I set the filter only in a copy-on-write clone of the clean prefix. SHA-256
+checks confirmed that the Player EXE and DLL in the clone matched those in
+the source prefix.
+
+The narrow filtered run returned the baseline `0xC00000BB`, logged no Wine
+`err:` records and included 130 relay call/return records in the target
+thread. Its measured launch time was 0.18 seconds versus 0.14 seconds for
+the light trace in this run; these timings are trace overhead observations,
+not performance benchmarks.
+
+The trace establishes the following calls and results after the missing
+lookup:
+
+- `GetProcAddress("FlsGetValue2")` returned `NULL`.
+- `VirtualProtect` returned `TRUE` for both protection changes; its nested
+  `NtProtectVirtualMemory` calls returned `STATUS_SUCCESS`.
+- A later `FlsAlloc` call from the Player DLL returned slot 3.
+- `GetProcAddress("LCMapStringEx")` returned a non-null address.
+- Dynamic attempts to load `verifier.dll` and `GPAPI.dll` returned
+  `STATUS_DLL_NOT_FOUND`; the process continued through further DLL
+  initialization. Their relevance is not established.
+- `winsta.dll`'s process-attach callback returned success. The outer
+  `RobloxPlayerBeta.dll` attach still has no logged return.
+
+After the `winsta.dll` callback, the trace records `NtRaiseHardError`, then
+the Player exits with `0xC00000BB`. A standalone Wine-only PE test calls
+`NtRaiseHardError` with the same argument shape and reports the return value;
+Wine 11.23 returns `0xC0000002` (`STATUS_NOT_IMPLEMENTED`). The Wine 11.23
+implementation explicitly returns that status
+([source](https://github.com/wine-mirror/wine/blob/wine-11.23/dlls/ntdll/unix/system.c#L4487-L4495)).
+That differs from the Player's exit status. It still does not rule out the
+Player reacting to the stub result, so the call is not declared irrelevant
+or causal.
+
+## Syscall-channel comparison
+
+To observe native API names and return statuses without relay interception, I
+ran the Player, startup probe and FLS probe on a copy-on-write clone of the
+clean prefix with `+syscall,+module,+loaddll,+seh,+process`. The Player still
+returned `0xC00000BB`, with no Wine `err:` records. The ordinary startup PE
+still returned its `0x51A7` sentinel and the FLS probe passed. The Player log
+was about 4 MB and took 1.36 seconds, so the timing is an instrumentation
+observation rather than a benchmark.
+
+The target thread's final named calls were:
+
+1. `NtQuerySystemInformation(0x4d, ..., 0x1000, ...)` returned
+   `STATUS_SUCCESS`.
+2. `NtRaiseHardError(0x50000018, 4, 3, ..., 0, ...)` returned
+   `STATUS_NOT_IMPLEMENTED`.
+3. `NtTerminateProcess((HANDLE)-1, 0xC00000BB)` was called. The call has no
+   return record because it terminates the current process; the separate
+   status helper then retrieved `0xC00000BB`.
+
+Wine 11.23 maps information class `0x4d` to `SystemModuleInformationEx` and
+returns synthetic module information for it
+([Wine source](https://github.com/wine-mirror/wine/blob/wine-11.23/dlls/ntdll/unix/system.c#L3644-L3675)).
+An ordinary PE probe issuing the same class and buffer size returns
+`STATUS_SUCCESS` with a nonzero returned length (`0x3c2`). It does not read
+the module entries. A separate ordinary child calling `NtTerminateProcess`
+with `STATUS_NOT_SUPPORTED` also lets the status helper retrieve the full
+status. These tests establish the syscall result and status propagation, not
+why the Player chooses to terminate.
+
+The observed syscall sequence does not show a failed return from the module
+query. The hard-error stub's return differs from the process status, and the
+Player explicitly supplies the latter to `NtTerminateProcess`. The module
+payload could be relevant, but it was not captured or inspected. Because it
+describes kernel modules and may affect security decisions, no project code
+will change it to influence the Player. No compatibility patch is justified
+by this trace.
+
 ## Player trace details
 
 The Player and the startup probe both loaded the shared core modules. The
@@ -86,11 +164,11 @@ Player also caused Wine to log a lookup for `FlsGetValue2` in
 reproduces that export lookup result under the same Wine build and prefix.
 
 No Wine `err:` records appeared in the Player trace. No D3D11 or DXGI module
-load, bridge call or Player startup log was observed. Wine logged an
-`NtRaiseHardError` stub notice near exit. The test does not establish that
-either the missing FLS export or the hard-error notice caused the Player's
-exit status. Image loading does not prove that the Player reached its entry
-point.
+load, bridge call or Player startup log was observed. The executable's main
+entry point was not observed; `RobloxPlayerBeta.dll` process attach remained
+in progress through the explicit process termination. The missing FLS
+lookup, synthetic module query result and hard-error stub have no established
+causal link to that decision.
 
 ## What this establishes
 
@@ -107,6 +185,17 @@ point.
 - In a relay trace, the Player's `GetProcAddress` returns `NULL` and later
   memory-protection calls are observed. That instrumentation changes the
   Player exit status, so the trace is not used as baseline behavior.
+- With `RelayInclude`, the Player exit matches the light-trace baseline and
+  several post-lookup APIs return success. This remains instrumented evidence.
+- A Wine-only PE test confirms the Wine 11.23 `NtRaiseHardError` stub returns
+  `STATUS_NOT_IMPLEMENTED`, while the Player's process exit is
+  `STATUS_NOT_SUPPORTED`.
+- The syscall-channel trace shows a successful `SystemModuleInformationEx`
+  query, then the hard-error stub return, then an explicit Player call to
+  `NtTerminateProcess` with `STATUS_NOT_SUPPORTED`.
+- Ordinary PE probes confirm the class `0x4d` query returns success and the
+  `NtTerminateProcess` child status reaches the process status helper. They do
+  not inspect the query data or reproduce the Player's decision.
 - The Player's lookup occurs during `RobloxPlayerBeta.dll` process attach;
   the log contains no return from that attach routine before process exit.
 - The same exit status remains specific to the Player in these tests.
@@ -114,24 +203,23 @@ point.
 
 ## What remains unknown
 
-It is unknown whether the Player requires `FlsGetValue2`, falls back to
-other FLS functions, or treats its absence as optional. The ordinary DLL
-probe shows that the lookup alone need not prevent process attach. The
-Player's relay trace shows it continues into later calls after the null
-result, but relay instrumentation changes its exit status and does not show
-the full remaining attach path. This still does not explain
-`STATUS_NOT_SUPPORTED`. The hard-error stub notice has no established causal
-link. No Player entry-point execution or graphics initialization was
-observed, and no login or gameplay was verified.
+It is unknown why the Player chooses `STATUS_NOT_SUPPORTED`. The successful
+class `0x4d` query returns synthetic data under Wine 11.23, but our trace does
+not capture its contents. It is also unknown whether the Player reacts to
+that data, the `NtRaiseHardError` stub return, or another earlier condition.
+No independently reproducible ordinary API failure has been tied to the
+decision. The executable main entry point and graphics initialization were
+not observed, and no login or gameplay was verified.
 
-## Narrow compatibility proposal
+## Compatibility decision
 
-The Windows SDK exposes the declaration for Windows 10 targets. A narrowly
-scoped upstream Wine candidate is to provide the corresponding
-`kernelbase.dll` export with behavior verified against supported Windows
-versions, plus focused tests for lookup, return value and last-error behavior.
-Wine owns that DLL. No project bridge shim has been added. The missing export
-alone is not evidence that this change would make the Player start.
+No change to the Wine module-information result or Roblox-facing shim is
+proposed. The Player uses a kernel-module information query in the observed
+attach path, and changing its payload to affect the Player's decision could
+interfere with its security mechanisms. The missing `FlsGetValue2` export is
+still an independent Wine compatibility difference, but no evidence links it
+to this explicit termination. Any unrelated Wine compatibility change needs
+its own ordinary PE reproduction.
 
 ## Reproduction
 
@@ -162,7 +250,44 @@ The probe-only test verifies ordinary entry-point execution, checks the
 state changed, verifies ordinary FLS operations, and checks that a separate
 ordinary DLL can complete process attach after looking up the export. On
 Wine 11.23 the export is absent, so its call and last-error behavior remain
-unobserved. To capture the Player's dynamic lookup and subsequent API calls,
-the trace helper accepts `--wine-debug '+relay,+module,+loaddll,+seh'`;
-compare that run with a lighter trace because relay logging changed the
-observed exit status in this environment.
+unobserved. It also checks `NtRaiseHardError`'s return, the status and
+returned length for class `0x4d` without reading module entries, and full
+`NtTerminateProcess` status propagation through the process helper.
+
+To reproduce the syscall-channel comparison on a copied prefix, run:
+
+```sh
+cp -a --reflink=auto /path/to/clean-prefix /tmp/roblox-syscall-prefix
+python3 tools/compare_player_probe.py \
+  --wine /path/to/wine \
+  --prefix /tmp/roblox-syscall-prefix \
+  --player /path/to/RobloxPlayerBeta.exe-in-the-copy \
+  --wine-debug '+syscall,+module,+loaddll,+seh,+process' \
+  --output /tmp/roblox-syscall-comparison
+```
+
+Compare it with the lighter default trace; the syscall-channel run also adds
+instrumentation and should not be treated as a timing benchmark. The trace
+helper clears bridge and DXVK-related environment settings and redacts paths
+in its local log.
+
+To reproduce a filtered relay trace, copy the clean prefix first, then set
+`RelayInclude` only in that copy. The following filter was used for this
+comparison:
+
+```sh
+cp -a --reflink=auto /path/to/clean-prefix /tmp/roblox-relay-prefix
+WINEPREFIX=/tmp/roblox-relay-prefix wine reg add 'HKCU\Software\Wine\Debug' \
+  /v RelayInclude /t REG_SZ \
+  /d 'kernel32.GetProcAddress;kernelbase.GetProcAddress;kernel32.VirtualProtect;kernelbase.VirtualProtect;ntdll.NtProtectVirtualMemory;kernel32.FlsAlloc;kernel32.FlsSetValue;kernel32.FlsGetValue;kernel32.FlsFree;ntdll.NtRaiseHardError;ntdll.NtTerminateProcess;ntdll.RtlExitUserProcess;kernel32.TerminateProcess;kernel32.ExitProcess' /f
+python3 tools/player_trace.py \
+  --wine /path/to/wine \
+  --prefix /tmp/roblox-relay-prefix \
+  --target /path/to/RobloxPlayerBeta.exe-in-the-copy \
+  --helper build/process-status.exe \
+  --wine-debug '+relay,+module,+loaddll,+seh,+process' \
+  --output /tmp/roblox-filtered-relay
+```
+
+Compare this result with the same prefix without `+relay`; even filtered
+relay tracing adds instrumentation.

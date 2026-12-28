@@ -18,14 +18,17 @@ This is a working plan. Update it when tests establish new results.
    on Wine 11.23. The Player lookup occurs during
    `RobloxPlayerBeta.dll` process attach, but its use of the null result is
    unknown.
-2. Continue tracing what the Player does after the lookup and what its attach
-   routine requires next. Relay logging shows a null result followed by
-   memory-protection calls, but it changes the exit status. Compare call
-   sequence evidence with lighter baseline traces; distinguish a required API
-   contract from an optional lookup.
-3. If a specific Windows behavior gap is established, propose a focused Wine
-   `kernelbase.dll` implementation and ordinary PE test. Rerun Player startup
-   only when a relevant change is supported by evidence.
+2. Continue investigating the incomplete Player DLL attach path. A syscall
+   trace shows a successful `SystemModuleInformationEx` query, Wine's
+   `NtRaiseHardError` stub returning `STATUS_NOT_IMPLEMENTED`, then an
+   explicit Player `NtTerminateProcess(..., STATUS_NOT_SUPPORTED)` call.
+   Wine 11.23 supplies synthetic module information; its payload was not
+   inspected. Do not alter that security-sensitive result to affect the
+   Player. Look for an independently reproducible, non-security API failure
+   earlier in the observed path.
+3. If a separate concrete Windows behavior gap is established, verify it
+   with an ordinary PE test before proposing a narrowly scoped Wine change.
+   Rerun Player startup only when a relevant change is supported by evidence.
 
 ## Later, when justified
 

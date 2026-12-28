@@ -9,7 +9,12 @@ describes launching an experience from a browser.
 The hardware test verifies one D3D11 presentation path through Wine and
 DXVK on the RTX 5070. The tested Player build exits with
 `STATUS_NOT_SUPPORTED` before any D3D11 or DXGI module load was observed.
-The exit cause remains unknown.
+The syscall trace shows the Player queries `SystemModuleInformationEx`
+successfully, calls the Wine `NtRaiseHardError` stub (which returns
+`STATUS_NOT_IMPLEMENTED`), then calls `NtTerminateProcess` with
+`STATUS_NOT_SUPPORTED`. Wine 11.23 returns synthetic data for the module
+query. The reason for the Player's decision remains unknown; no module data
+was inspected or changed.
 
 ## Remaining integration work
 
@@ -31,16 +36,20 @@ Player binary changes or protection overrides.
 
 The Player startup result is described in
 [STARTUP_COMPARISON.md](STARTUP_COMPARISON.md). A missing export lookup is
-reproduced, but no failure explaining the Player exit has been identified.
-No gameplay has been verified.
+reproduced, but it is not linked to the exit. The Player explicitly passes
+the observed exit status to `NtTerminateProcess`; no ordinary API failure
+explaining that decision has been established. No gameplay has been
+verified.
 
 The same-prefix startup comparison establishes that a minimal Windows x64
 executable reaches its entry point under Wine 11.23. It also reproduces a
 missing `FlsGetValue2` lookup while ordinary FLS operations pass. The Player
 lookup occurs during `RobloxPlayerBeta.dll` process attach. An ordinary test
 DLL completes its own process attach after the same missing lookup, so the
-lookup alone is not unconditionally fatal to Wine's loader. The Player's
-relay trace shows `GetProcAddress` returning null followed by memory
-protection calls, but that heavier trace changes the observed exit status.
-The Player's handling of the missing result and its role in the baseline exit
-remain unknown. See [STARTUP_COMPARISON.md](STARTUP_COMPARISON.md).
+lookup alone is not unconditionally fatal to Wine's loader. A filtered relay
+trace shows successful memory protection, FLS allocation and
+`LCMapStringEx` resolution after the missing lookup. `winsta.dll` attach also
+returns success. The Player's own attach callback does not return. Wine's
+`NtRaiseHardError` stub returns `STATUS_NOT_IMPLEMENTED` in an ordinary PE
+probe; its relation to the Player exit remains unknown. See
+[STARTUP_COMPARISON.md](STARTUP_COMPARISON.md).

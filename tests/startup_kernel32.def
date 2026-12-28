@@ -4,4 +4,7 @@ EXPORTS
  GetProcAddress
  LoadLibraryW
  FreeLibrary
+ GetStdHandle
+ WriteFile
+ GetCurrentProcess
  ExitProcess

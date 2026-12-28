@@ -20,13 +20,16 @@ last-error behavior when available. This is a concrete compatibility
 difference, but no evidence links it to the Player exit. The lookup appears
 inside `RobloxPlayerBeta.dll`'s process-attach routine. A separate ordinary
 DLL probe completes process attach after the same missing lookup, showing
-that the lookup alone is not unconditionally fatal to Wine's loader. The
-Player's handling of the null result is still unknown. The nearby
-`NtRaiseHardError` stub
-notice also has no established connection. No login or gameplay has been
-verified. A relay trace confirms that the Player receives a null result and
-continues into memory-protection calls, but that heavier trace changes the
-observed exit status, so it is used only as call-sequence evidence.
+that the lookup alone is not unconditionally fatal to Wine's loader. A
+filtered relay trace preserved the baseline status and showed successful
+memory protection, FLS allocation, `LCMapStringEx` resolution and
+`winsta.dll` attach. A later syscall trace captured the Player querying
+`SystemModuleInformationEx` successfully, receiving `STATUS_NOT_IMPLEMENTED`
+from Wine's `NtRaiseHardError` stub, then explicitly calling
+`NtTerminateProcess` with `STATUS_NOT_SUPPORTED`. Wine 11.23 returns
+synthetic module information for that query. The query data and the Player's
+reason for terminating were not inspected, so causality remains unknown. No
+graphics initialization, login or gameplay has been verified.
 
 ## Architecture
 
@@ -151,14 +154,23 @@ summary omits file paths and local Wine logs are redacted. Review diagnostics
 before sharing. The active investigation is tracked in
 [issue #1](https://github.com/skibibibibibibibibiibibibibibiib/roblox-linux-runtime/issues/1).
 
+Run the ordinary PE startup, FLS, system-information, hard-error and process
+status checks with `make startup-probe-test` in an environment with Wine,
+Clang and LLD. The hard-error probe is intended for Wine diagnostics; do not
+run it on a Windows desktop. The system-information probe reports only
+status and returned length, not module data.
+
 ## Development
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [roadmap](ROADMAP.md).
-Development is ongoing. The next Player-specific step is to determine what
-the Player does after the missing `FlsGetValue2` lookup during DLL process
-attach. The project will only propose a Wine-owned compatibility change
-after verifying a concrete Windows behavior gap. Roblox binaries and
-protections remain unchanged.
+Development is ongoing. The Player's attach path now ends with an observed
+explicit `NtTerminateProcess(..., STATUS_NOT_SUPPORTED)` call. The preceding
+`SystemModuleInformationEx` query succeeds, and Wine 11.23 supplies synthetic
+module data for it. That data may be relevant, but it is security-sensitive
+and no attempt will be made to alter it to affect the Player's decision. The
+next step is to look for an independently reproducible, non-security API
+failure in the remaining pre-termination calls. No compatibility fix has
+been justified yet.
 
 ## AI development transparency
 
