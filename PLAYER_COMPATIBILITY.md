@@ -18,8 +18,16 @@ was inspected or changed.
 
 No bounded execution sample was taken. The available general profiling route
 would either expose instruction addresses/stacks or produce aggregate counters
-without Windows API boundaries. A direct Wine-version comparison is the next
-candidate experiment; it does not require Player-internal tracing.
+without Windows API boundaries. A status-only Wine release comparison is
+complete: the same Player hash returned
+`0xC00000BB` in three fresh-prefix runs under upstream Wine 11.22 and three
+under 11.23. The ordinary x64 control reached its expected entry-point
+sentinel on both. This does not support a regression specific to 11.23, and
+the status-only comparison did not observe a graphics or interface milestone.
+Further Wine version runs are paused until a concrete hypothesis exists. The
+next step is to review only upstream changes to ordinary loader/runtime
+behavior already in the startup record, then build a focused PE control if
+that review gives a specific candidate.
 
 Two additional allowlisted relay traces in copy-on-write prefixes retained
 the same `STATUS_NOT_SUPPORTED` exit. They captured memory, FLS, locale/text

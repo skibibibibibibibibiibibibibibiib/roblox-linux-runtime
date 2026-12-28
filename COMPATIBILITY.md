@@ -24,9 +24,10 @@ does not replace Wine's kernel32 or automatically intercept application calls.
 | Diagnostics | Wine syscall summary | Implemented | Tested parser selects class `0x4d` thread and omits syscall pointer arguments |
 | Diagnostics | Attach-gap reduction | Implemented | Parses both Wine relay Call/Ret formats, classifies loader/SEH/stub records, applies a second per-profile allowlist before writing, and emits sanitized result classes; memory, runtime, filesystem and registry metadata profiles preserve Player status |
 | Diagnostics | Execution sampling | Not used | `perf` is absent; general samples may contain instruction pointers/callchains, while aggregate counters cannot identify Windows API boundaries; no sampled Player status was measured |
+| Diagnostics | Wine release comparison | Completed | Vanilla upstream 11.22 and 11.23 builds; identical ordinary PE sentinel; unchanged Player returned `0xC00000BB` in 3/3 runs on each release |
 | Memory | VirtualAlloc, VirtualFree | Wine | No project-specific integration test yet |
 | Graphics, audio, input | Wine facilities | Delegated | No project-specific tests yet |
-| Roblox Player | Startup | Fails | Baseline, memory, runtime, filesystem and registry-metadata runs exit STATUS_NOT_SUPPORTED; registry opens occur before WinSta (one success, one expected missing-key status); no allowlisted registry call after WinSta; no Player attach return or graphics load |
+| Roblox Player | Startup | Fails | Three fresh-prefix runs each under upstream Wine 11.22 and 11.23 source builds returned `0xC00000BB`; prior memory, runtime, filesystem and registry-metadata runs match; no Player attach return or graphics load is established |
 | Roblox Player | Login and gameplay | Untested | No successful Player startup |
 
 Partial means only the tested subset is implemented. Named events and custom

@@ -18,29 +18,25 @@ This is a working plan. Update it when tests establish new results.
   filesystem/registry metadata allowlists without retaining arguments or
   pointers. The registry status trace is independently calibrated with
   ordinary x64 PEs, including a DLL-attach probe.
+- A controlled upstream Wine version comparison: vanilla 11.22 and 11.23
+  source builds used identical x86-64 settings. The same Player hash returned
+  `0xC00000BB` in three fresh-prefix runs per release; the ordinary x64 PE
+  reached its expected sentinel under both. The result does not support a
+  11.23-specific regression.
 
 ## Next
 
 1. Track the work in [issue #1](https://github.com/skibibibibibibibibiibibibibibiib/roblox-linux-runtime/issues/1).
-   Stop adding API categories unless new evidence selects one. The registry
-   profile preserved `0xC00000BB` in two fresh-prefix Player runs and observed
-   only two `RegOpenKeyExW` calls and one `RegCloseKey` before WinSta. The
-   `0x2` result matches the documented missing-key behavior and passed an
-   ordinary PE reproduction under Wine 11.23. No selected registry call
-   appeared inside or after WinSta. The incomplete Player attach remains
-   unexplained.
-2. Compare the unchanged Player on Wine 11.23 and the immediately preceding
-   upstream Wine 11.x revision. Use the same Player hash, separate fresh
-   copy-on-write prefixes and lightweight process-status collection. Do not
-   collect call stacks, instruction addresses, arguments, module inventories
-   or security-related data. If behavior differs, narrow the upstream source
-   range with ordinary Windows PE controls; if it does not, stop tracing this
-   failure without new evidence.
-3. For any concrete ordinary API failure, build an independent Windows x64 PE
-   under Wine 11.23 and compare it with reliable Windows documentation or a
-   Windows reference test. Only a relevant demonstrated mismatch justifies a
-   narrow Wine-compatible fix and regression test. The FLS missing-export
-   lookup and Wine hard-error stub remain unlinked to the Player's decision.
+   Review the upstream source diff between the tested Wine 11.22 and 11.23
+   commits only for ordinary loader/runtime behavior already present in the
+   sanitized startup record. Do not run more Wine versions or add broader
+   traces without a concrete hypothesis.
+2. If the source review identifies a specific documented API behavior change,
+   reproduce it with a minimal ordinary Windows x64 PE and compare it with
+   reliable Windows documentation or independent tests. Only a relevant,
+   demonstrated mismatch justifies a narrow Wine-compatible fix and a
+   regression test. The FLS missing-export lookup and Wine hard-error stub
+   remain unlinked to the Player's decision.
 
 The architecture and licensing review of TuxBlox, Quadra and Rosemary is
 recorded in [upstream project review](docs/upstream-project-review.md). No

@@ -1,5 +1,81 @@
 # Player startup comparison
 
+## Wine version comparison selection
+
+Before testing, WineHQ's release sequence confirmed that Wine 11.22 is the
+release immediately before 11.23: 11.22 was released November 13, 2026, and
+11.23 was released November 27, 2026 ([11.22](https://www.winehq.org/news/-18),
+[11.23](https://www.winehq.org/news/2026112701)). The upstream source refs
+were resolved directly from Wine's Git repository before checkout:
+
+| Release | Upstream tag | Peeled source commit |
+|---|---|---|
+| Wine 11.23 | `wine-11.23` | [`6a4bd25bb98dd0a840bef4a5ee8e8f4e07f3a987`](https://gitlab.winehq.org/wine/wine/-/commit/6a4bd25bb98dd0a840bef4a5ee8e8f4e07f3a987) |
+| Wine 11.22 | `wine-11.22` | [`9f8c4ae4d35c7ff4153267aba9618c026f5f5583`](https://gitlab.winehq.org/wine/wine/-/commit/9f8c4ae4d35c7ff4153267aba9618c026f5f5583) |
+
+The bounded comparison uses vanilla source builds of both revisions with the
+same configure flags and host toolchain. This avoids comparing the existing
+CachyOS package with a differently packaged comparison build. The checked-out
+source heads matched the peeled tag revisions before either build or test.
+
+## Controlled Wine 11.22 versus 11.23 result
+
+Both exact upstream revisions were built from source on the same host with
+`./configure --enable-archs=x86_64 --disable-tests` and `make install`. The
+install prefix was the only configure value that differed. Build scheduling
+used `make -j16` for 11.22 and `make -j12` for 11.23 while the builds ran
+concurrently. Wine reported `wine-11.22` and `wine-11.23` after installation.
+
+All six Player test prefixes and both PE-control prefixes were independent
+Btrfs copy-on-write clones of the same installed-player Wine-only prefix.
+Before launch, every clone had identical `user.reg` and `system.reg` files,
+and exactly one Player at the same relative location. The Player's SHA-256
+was `9f0cc3e6c190656395700eedf7d548692d3c2b4d7dacc37d15640c138c6f30d6` in
+the source prefix and every test clone. The clean source prefix had no bridge
+payload and no DXVK D3D11/DXGI overrides. The existing collector removed
+bridge, DXVK, Vulkan and DLL-override environment settings for every launch.
+All launches used the same `-app` argument through `process-status.exe`.
+
+The comparison used `WINEDEBUG=-all`; no loader/API trace, call stack,
+instruction address, module inventory or argument data was collected. The
+status helper reported only whether process creation succeeded and the full
+Windows exit code. The same x64 startup PE was the ordinary control on each
+release; its expected entry-point sentinel is `0x000051A7`.
+
+| Upstream Wine source | PE control | Player run 1 | Player run 2 | Player run 3 |
+|---|---|---|---|---|
+| 11.22, `9f8c4ae4d35c7ff4153267aba9618c026f5f5583` | Created; `0x000051A7` | Created; `0xC00000BB` | Created; `0xC00000BB` | Created; `0xC00000BB` |
+| 11.23, `6a4bd25bb98dd0a840bef4a5ee8e8f4e07f3a987` | Created; `0x000051A7` | Created; `0xC00000BB` | Created; `0xC00000BB` | Created; `0xC00000BB` |
+
+The ordinary PE reached its entry point and returned the expected sentinel on
+both releases. Every Player run created a process and returned
+`0xC00000BB`. The failure is therefore not specific to Wine 11.23 relative
+to the immediately preceding upstream release. This comparison does not
+identify a shared Wine incompatibility or the Player's reason for terminating.
+It did not observe graphics initialization or a window; prior lightweight
+records still place the known failure before graphics initialization. No
+login or gameplay was reached. Do not test further Wine versions without a
+new, concrete hypothesis.
+
+For a reproducible status-only run, build both source tags as above, make
+independent copy-on-write prefix clones from the same installed-player base,
+then run the following once for the PE control and three times for the Player
+with a new prefix and output directory each time:
+
+```sh
+python3 tools/player_trace.py \
+  --wine "$WINE_ROOT/bin/wine" \
+  --prefix "$TEST_PREFIX" \
+  --target "$TARGET_EXE" \
+  --helper build/process-status.exe \
+  --wine-debug=-all \
+  --output "$RESULT_DIR"
+```
+
+For the PE control, add `--expected-exit-code 0x51a7`. The helper appends the
+same `-app` argument for both target types. The collector writes only a
+sanitized summary and status marker; it does not save raw Wine output.
+
 ## Same-prefix results
 
 Wine 11.23 ran the unchanged Player and two ordinary x64 PE probes in the
@@ -346,16 +422,14 @@ unsampled fresh-prefix baseline remains `0xC00000BB`; this does not establish
 how sampling would affect it. No compatibility defect or Player progress was
 found through this route.
 
-The remaining evidence gap is better approached with a controlled Wine
-version comparison than with another tracer: run the unchanged Player and
-identical ordinary PE controls on Wine 11.23 and the immediately preceding
-upstream Wine 11.x revision, each from fresh copy-on-write prefixes and with
-lightweight process-status collection. A version-dependent difference would
-give a source range to test against ordinary PEs and documented API behavior.
-If both builds behave identically, that rules out a regression specific to
-that revision pair and gives a stronger basis for selecting the next
-documented compatibility surface. This comparison does not require inspecting
-Player internals or security decisions.
+The status-only Wine 11.22/11.23 comparison above completed with the same
+result for all six Player launches and both ordinary PE controls. This rules
+out only a regression specific to that adjacent release pair; it does not
+identify a shared Wine incompatibility. No further Wine version tests are
+planned without a concrete hypothesis. The next step is a source review
+limited to ordinary loader/runtime behavior already present in the sanitized
+startup record, followed by a focused PE control only if a specific candidate
+emerges. Player internals and security decisions remain out of scope.
 
 The final repeat used only `+relay,+module`, without `+loaddll`; the target
 thread was identified from the Player attach marker. This avoided collecting

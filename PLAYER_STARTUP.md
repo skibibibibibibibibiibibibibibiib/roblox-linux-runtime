@@ -7,6 +7,27 @@ official x64 Player in a Wine + DXVK + bridge setup and in a fresh Wine-only
 prefix. The tested Player executables had identical SHA-256 hashes. Wine
 creates the process and the status helper retrieves the full exit code.
 
+## Controlled Wine version comparison
+
+The immediately preceding upstream release, Wine 11.22, was built and tested
+alongside Wine 11.23 from exact upstream source commits
+`9f8c4ae4d35c7ff4153267aba9618c026f5f5583` and
+`6a4bd25bb98dd0a840bef4a5ee8e8f4e07f3a987`. Both were configured for x86-64
+with the same host toolchain and flags. Three independent copy-on-write
+clones per release started from the same Wine-only installed-player prefix.
+Each clone contained the same unchanged Player SHA-256:
+`9f0cc3e6c190656395700eedf7d548692d3c2b4d7dacc37d15640c138c6f30d6`.
+Bridge and DXVK were disabled in both configurations, and no Wine debug
+channels were enabled.
+
+All six Player launches created a process and returned
+`0xC00000BB` (three under each release). The ordinary x64 startup PE reached
+its `0x000051A7` entry-point sentinel under both. The result does not support
+a Wine 11.23-specific regression. No new compatibility defect was identified,
+and the Player did not progress toward an observed interface, graphics
+initialization, login or gameplay. The full controls and run table are in
+[STARTUP_COMPARISON.md](STARTUP_COMPARISON.md).
+
 ## Same-prefix comparison
 
 A minimal x64 PE launched in the same fresh Wine prefix through the same
@@ -189,9 +210,9 @@ No sampled Player launch was performed. `perf`, `bpftrace`, `trace-cmd` and
 contain instruction pointers or callchains, while aggregate counters cannot
 identify Windows API boundaries. A safe sampling method was not established,
 so there is no sampled exit status to compare with the baseline. The next
-experiment is a controlled comparison with the immediately preceding
-upstream Wine 11.x revision, using the unchanged Player, fresh copy-on-write
-prefixes, and lightweight process-status collection. Details are in
-[STARTUP_COMPARISON.md](STARTUP_COMPARISON.md). The observed
+experiment, the controlled comparison with Wine 11.22, is complete. Both
+releases returned the same status in three Player runs, so further Wine
+version testing is paused until a concrete new hypothesis exists. Details
+are in [STARTUP_COMPARISON.md](STARTUP_COMPARISON.md). The observed
 module-information payload remains outside this investigation. No shim has
 been added to this project.

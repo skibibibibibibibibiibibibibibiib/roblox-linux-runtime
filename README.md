@@ -31,6 +31,18 @@ not captured, so the status cannot be tied to a specific key. These results do
 not rule out other unobserved user-mode activity. The reason for termination
 remains unknown.
 
+A controlled comparison built vanilla upstream Wine 11.22 and 11.23 from
+their exact source commits with identical x86-64 build settings. The same
+Player SHA-256 (`9f0cc3e6c190656395700eedf7d548692d3c2b4d7dacc37d15640c138c6f30d6`)
+was run three times on each release, from separate copy-on-write clones of
+the same Wine-only prefix. All six launches created a process and returned
+`0xC00000BB`; the ordinary x64 PE control returned its expected
+`0x000051A7` sentinel on both releases. This does not support a regression
+specific to Wine 11.23. It did not identify a cause or advance the Player to
+its interface; no login or gameplay has been verified. See the
+[controlled comparison](STARTUP_COMPARISON.md#controlled-wine-1122-versus-1123-result)
+for source revisions and controls.
+
 Bounded execution sampling was evaluated and rejected for this investigation.
 This CachyOS workspace exposes the perf-event policy setting
 `perf_event_paranoid=2`, but has no `perf`, `bpftrace`, `trace-cmd` or
@@ -205,14 +217,13 @@ wrapper. Two fresh-copy registry metadata traces found only ordinary key
 opens and a close before WinSta; the `0x2` result was reproduced by an
 ordinary PE and matches the documented missing-key outcome. Registry paths
 and values were not recorded. No independently reproduced ordinary API
-incompatibility is tied to the Player's exit. More API allowlists or
-instruction sampling are not the next step. The best next experiment is a
-controlled comparison of the unchanged Player on Wine 11.23 and the
-immediately preceding upstream Wine 11.x revision, each in a fresh
-copy-on-write prefix with lightweight process-status diagnostics. This can
-show whether the failure tracks a Wine change without inspecting Player
-internals. Security-related activity and system-module data remain out of
-scope.
+incompatibility is tied to the Player's exit. More API allowlists,
+instruction sampling and Wine-version sweeps are not the next step. The
+11.22/11.23 comparison returned the same Player status three times per
+release. The next task is to review only upstream changes to ordinary loader
+and runtime behavior already documented in the startup record, then build an
+independent PE test only if that review identifies a concrete candidate.
+Security-related activity and system-module data remain out of scope.
 
 ## AI development transparency
 
