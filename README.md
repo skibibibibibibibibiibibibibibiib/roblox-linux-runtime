@@ -1,0 +1,121 @@
+# Roblox Linux Runtime
+
+An ongoing experiment in running the official Windows Roblox Player on Linux
+using Wine and a Linux-backed integration layer. The goal is native desktop
+operation without Android emulation or a virtual machine.
+
+**The Roblox Player does not currently start successfully.** The official
+installer placed the Player on disk, but two direct launches exited with
+`0xC00000BB` (`STATUS_NOT_SUPPORTED`). No DXVK initialization log appeared.
+The bridge was running during the final attempt and recorded no Player calls.
+The exact cause remains unknown. No login or gameplay has been verified.
+
+## Architecture
+
+- Wine supplies PE loading, DLL resolution, Windows APIs, process management,
+  windowing and input. DXVK supplies D3D11/DXGI translation to Vulkan.
+- The native C++ libraries implement timing, Unicode conversion and a subset
+  of Win64 synchronization using the Microsoft x64 calling convention.
+- The opt-in v2 bridge connects Windows test clients to Linux handlers over
+  loopback connections. It supports concurrent requests, session cleanup and
+  dispatch for events and system time. The older bridge remains available
+  for regression tests.
+- A Windows D3D11 test exercises presentation, input and the bridge. The
+  launcher and desktop entry provide a starting point for KDE integration.
+  The bridge does not automatically intercept Windows APIs or inject into
+  the Player.
+
+See [architecture decisions](docs/architecture.md), the
+[compatibility matrix](COMPATIBILITY.md), [graphics tests](GUI.md) and
+[Player startup record](STARTUP_COMPARISON.md).
+
+## Verified scope
+
+| Area | Result |
+| --- | --- |
+| Native runtime and Win64 synchronization | Native tests pass |
+| Windows x64 bridge clients | Wine 11.23 integration tests pass, including concurrent clients and crash cleanup |
+| D3D11 test application | Wine 11.23 and DXVK 3.2.1 rendered on an RTX 5070 under KDE Wayland |
+| Hardware test | A 120-second synthetic run passed fullscreen, resizing, focus, input messages, multiple windows and bridge checks |
+| Official Player | Installer downloaded the Player, but startup failed with the status above |
+
+The hardware run used CachyOS/Arch and an NVIDIA driver reporting 620.85.02.
+Input counts may include synthetic events. The graphics test is a simple
+rendering workload and does not measure Roblox performance. Other hardware
+and driver versions have not been verified by this project.
+
+## Build and test
+
+For the native build, use a C++17 compiler, Make and Python 3 for tests.
+
+```sh
+make
+make test
+```
+
+For Windows x64 test binaries, also install Clang and lld-link. Wine is
+required to run the Windows integration tests.
+
+```sh
+make windows-tests bridge-v2
+make integration-test
+make integration-v2
+```
+
+Set `WINE` to a Wine executable path if it is not on PATH. The integration
+tests use temporary Wine prefixes. The v2 test checks Linux dispatch and
+session cleanup as well as Windows test results.
+
+The GUI build also needs Wine development headers and import libraries.
+See [GUI.md](GUI.md) for paths, DXVK setup, isolated Xvfb tests and the
+interactive Wayland hardware test.
+
+```sh
+make gui
+DXVK_X64=/path/to/dxvk/x64 make gui-test
+```
+
+## Desktop launcher
+
+With Wine installed, the launcher can start an official installer or an
+existing Player executable. Startup success is currently unverified beyond
+the failure described above.
+
+```sh
+./build/roblox-linux-launcher --installer "$HOME/Downloads/RobloxPlayerInstaller.exe"
+./build/roblox-linux-launcher --player /path/to/RobloxPlayerBeta.exe
+make install
+```
+
+`make install` installs the launcher, libraries, headers and desktop entry
+under `~/.local` by default. Set `PREFIX` to change the destination.
+The desktop may require selecting the entry as the Roblox URI handler.
+The launcher accepts `--wine` and `--uri`. Persistent settings can be put
+in `~/.config/roblox-linux-runtime/launcher.conf` with `player` and `wine`
+entries.
+
+## Development
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [roadmap](ROADMAP.md).
+Development is ongoing. The next Player-specific step is to identify an
+independently reproducible, documented Windows capability failure before
+implementing a fix. The project does not modify Roblox binaries or bypass
+or interfere with Hyperion or other protections.
+
+## AI development transparency
+
+This project is developed primarily using ChatGPT and OpenAI Codex.
+Development has used ChatGPT Free with the Extra High thinking setting
+alongside Codex. AI assists with much of the architecture, implementation,
+debugging, testing and documentation. The project owner defines goals,
+provides the development environment, runs tests, evaluates results and
+directs the work. Contributions should include evidence of tests and
+clearly describe limitations.
+
+## Licensing and dependencies
+
+Wine and DXVK are external dependencies and are not bundled. Consult the
+licenses of [Wine](https://github.com/wine-mirror/wine/blob/master/COPYING.LIB)
+and [DXVK](https://github.com/doitsujin/dxvk/blob/master/LICENSE) when
+redistributing them. The project has not yet selected a license for its own
+source. Public visibility alone does not grant a general reuse license.

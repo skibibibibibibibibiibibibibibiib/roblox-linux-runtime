@@ -1,0 +1,9 @@
+LIBRARY compatwin.dll
+EXPORTS
+ CreateEventW
+ SetEvent
+ ResetEvent
+ WaitForSingleObject
+ CloseHandle
+ GetLastError
+ SetLastError

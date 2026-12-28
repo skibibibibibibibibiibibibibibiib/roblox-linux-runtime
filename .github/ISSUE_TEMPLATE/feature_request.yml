@@ -1,0 +1,23 @@
+name: Feature request
+description: Propose a focused compatibility improvement
+title: "[Feature] "
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: Compatibility need
+      description: Describe the observed limitation and why it matters.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence or reproduction
+      description: Link an independent test or describe the documented behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed approach
+      description: Explain where the change belongs and how it could be tested.

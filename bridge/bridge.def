@@ -1,0 +1,9 @@
+LIBRARY compatwin.dll
+EXPORTS
+ CreateEventW=bridge_CreateEventW
+ SetEvent=bridge_SetEvent
+ ResetEvent=bridge_ResetEvent
+ WaitForSingleObject=bridge_WaitForSingleObject
+ CloseHandle=bridge_CloseHandle
+ GetLastError=KERNEL32.GetLastError
+ SetLastError=KERNEL32.SetLastError

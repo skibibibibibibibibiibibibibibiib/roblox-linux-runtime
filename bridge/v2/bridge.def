@@ -1,0 +1,10 @@
+LIBRARY compatwin.dll
+EXPORTS
+ CreateEventW=v2_CreateEventW
+ SetEvent=v2_SetEvent
+ ResetEvent=v2_ResetEvent
+ WaitForSingleObject=v2_WaitForSingleObject
+ CloseHandle=v2_CloseHandle
+ GetSystemTimeAsFileTime=v2_GetSystemTimeAsFileTime
+ GetLastError=KERNEL32.GetLastError
+ SetLastError=KERNEL32.SetLastError

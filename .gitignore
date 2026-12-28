@@ -1,0 +1,15 @@
+/build/
+/artifacts/
+/.wine*/
+/prefix*/
+__pycache__/
+*.py[cod]
+*.log
+*.exe
+*.dll
+*.so
+*.so.*
+*.obj
+*.o
+*.a
+*.lib

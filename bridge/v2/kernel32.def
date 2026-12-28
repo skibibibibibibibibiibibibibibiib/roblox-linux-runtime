@@ -1,0 +1,16 @@
+LIBRARY kernel32.dll
+EXPORTS
+ GetEnvironmentVariableW
+ InitOnceExecuteOnce
+ SetLastError
+ ExitProcess
+ CreateThread
+ WaitForMultipleObjects
+ GetSystemTimeAsFileTime
+ QueryPerformanceCounter
+ QueryPerformanceFrequency
+ GetStdHandle
+ WriteFile
+ GetCurrentProcess
+ TerminateProcess
+ Sleep

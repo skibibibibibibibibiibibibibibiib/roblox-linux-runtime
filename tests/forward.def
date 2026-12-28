@@ -1,0 +1,9 @@
+LIBRARY compatwin.dll
+EXPORTS
+ CreateEventW=KERNEL32.CreateEventW
+ SetEvent=KERNEL32.SetEvent
+ ResetEvent=KERNEL32.ResetEvent
+ WaitForSingleObject=KERNEL32.WaitForSingleObject
+ CloseHandle=KERNEL32.CloseHandle
+ GetLastError=KERNEL32.GetLastError
+ SetLastError=KERNEL32.SetLastError

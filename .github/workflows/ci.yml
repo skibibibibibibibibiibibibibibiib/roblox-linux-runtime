@@ -1,0 +1,28 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  native-and-pe-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install -y g++ make python3 clang lld
+      - name: Native tests
+        run: make test
+      - name: Build Windows x64 tests and bridges
+        run: make windows-tests bridge bridge-v2
+  wine-integration:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Wine and build dependencies
+        run: sudo apt-get update && sudo apt-get install -y g++ make python3 clang lld wine wine64 xvfb xauth
+      - name: Windows integration tests
+        run: xvfb-run -a make integration-test integration-v2

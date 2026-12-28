@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Roblox Player (Linux launcher)
+Comment=Launch the official Windows Roblox Player through Wine
+Exec="@LAUNCHER@" %u
+Terminal=false
+Categories=Game;
+MimeType=x-scheme-handler/roblox;x-scheme-handler/roblox-player;

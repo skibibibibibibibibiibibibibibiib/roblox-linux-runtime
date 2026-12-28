@@ -1,0 +1,11 @@
+LIBRARY kernel32.dll
+EXPORTS
+ ExitProcess
+ GetEnvironmentVariableW
+ CreateFileW
+ CreateFileMappingW
+ MapViewOfFile
+ UnmapViewOfFile
+ CloseHandle
+ Sleep
+ SetLastError

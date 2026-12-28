@@ -1,0 +1,167 @@
+CXX ?= c++
+CLANG ?= clang
+LLD_LINK ?= lld-link
+CXXFLAGS ?= -O2 -g -Wall -Wextra -Wpedantic
+CPPFLAGS += -Iinclude
+PREFIX ?= $(HOME)/.local
+BUILD := build
+ABI_LINK := -L$(BUILD) -lcompat_win32 -Wl,-rpath,'$$ORIGIN:$$ORIGIN/../lib' -pthread
+
+.PHONY: all test windows-tests install clean
+all: $(BUILD)/libcompat_runtime.so $(BUILD)/libcompat_win32.so $(BUILD)/roblox-linux-launcher
+
+$(BUILD):
+	mkdir -p $@
+
+$(BUILD)/libcompat_runtime.so: src/runtime.cpp include/compat_runtime.h | $(BUILD)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++17 -fPIC -shared -o $@ $<
+
+$(BUILD)/libcompat_win32.so: src/win32_sync.cpp src/win32_abi.cpp include/compat_win32.h | $(BUILD)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++17 -fPIC -shared -pthread -o $@ src/win32_sync.cpp src/win32_abi.cpp
+
+$(BUILD)/roblox-linux-launcher: src/launcher.cpp include/compat_win32.h $(BUILD)/libcompat_win32.so | $(BUILD)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++17 -o $@ $< $(ABI_LINK)
+
+$(BUILD)/runtime-test: tests/runtime_test.cpp $(BUILD)/libcompat_runtime.so include/compat_runtime.h
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++17 -o $@ $< -L$(BUILD) -lcompat_runtime -Wl,-rpath,'$$ORIGIN'
+
+$(BUILD)/win32-sync-test: tests/win32_sync_test.cpp $(BUILD)/libcompat_win32.so include/compat_win32.h
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++17 -o $@ $< $(ABI_LINK)
+
+test: all $(BUILD)/runtime-test $(BUILD)/win32-sync-test
+	./$(BUILD)/runtime-test
+	./$(BUILD)/win32-sync-test
+	./$(BUILD)/roblox-linux-launcher --abi-self-test
+	python3 tests/launcher_test.py
+	python3 tests/unicode_test.py
+
+# Build a real PE test and a reference Windows forwarding DLL using LLVM.
+windows-tests: $(BUILD)/windows-sync.exe $(BUILD)/compatwin.dll
+
+$(BUILD)/compatwin.lib: tests/compatwin.def | $(BUILD)
+	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@
+
+$(BUILD)/kernel32.lib: tests/kernel32.def | $(BUILD)
+	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@
+
+$(BUILD)/windows-sync.obj: tests/windows_sync.c include/compat_win32.h | $(BUILD)
+	$(CLANG) --target=x86_64-pc-windows-msvc -Iinclude -ffreestanding -fno-stack-protector -c $< -o $@
+
+$(BUILD)/windows-sync.exe: $(BUILD)/windows-sync.obj $(BUILD)/compatwin.lib $(BUILD)/kernel32.lib
+	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
+
+$(BUILD)/forward.obj: tests/forward.c | $(BUILD)
+	$(CLANG) --target=x86_64-pc-windows-msvc -ffreestanding -c $< -o $@
+
+$(BUILD)/compatwin.dll: tests/forward.def $(BUILD)/forward.obj | $(BUILD)
+	$(LLD_LINK) /dll /noentry /machine:x64 /def:$< /out:$@ /implib:$(BUILD)/reference-forward.lib $(BUILD)/forward.obj
+
+install: all
+	install -Dm755 $(BUILD)/roblox-linux-launcher $(DESTDIR)$(PREFIX)/bin/roblox-linux-launcher
+	install -Dm755 $(BUILD)/libcompat_runtime.so $(DESTDIR)$(PREFIX)/lib/libcompat_runtime.so
+	install -Dm755 $(BUILD)/libcompat_win32.so $(DESTDIR)$(PREFIX)/lib/libcompat_win32.so
+	install -Dm644 include/compat_runtime.h $(DESTDIR)$(PREFIX)/include/compat_runtime.h
+	install -Dm644 include/compat_win32.h $(DESTDIR)$(PREFIX)/include/compat_win32.h
+	install -d $(DESTDIR)$(PREFIX)/share/applications
+	sed 's|@LAUNCHER@|$(PREFIX)/bin/roblox-linux-launcher|g' desktop/roblox-linux.desktop.in > $(DESTDIR)$(PREFIX)/share/applications/roblox-linux.desktop
+
+clean:
+	rm -rf $(BUILD)
+
+.PHONY: bridge integration-test
+bridge: $(BUILD)/bridge-service $(BUILD)/bridge/compatwin.dll $(BUILD)/bridge/windows-sync.exe
+
+$(BUILD)/bridge:
+	mkdir -p $@
+
+$(BUILD)/bridge-service: bridge/service.cpp include/bridge_protocol.h include/compat_win32.h $(BUILD)/libcompat_win32.so
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++17 -o $@ $< $(ABI_LINK)
+
+$(BUILD)/bridge/kernel32.lib: bridge/kernel32.def | $(BUILD)/bridge
+	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@
+
+$(BUILD)/bridge/windows_bridge.obj: bridge/windows_bridge.c include/bridge_protocol.h | $(BUILD)/bridge
+	$(CLANG) --target=x86_64-pc-windows-msvc -Iinclude -ffreestanding -fno-stack-protector -O2 -c $< -o $@
+
+$(BUILD)/bridge/compatwin.dll: bridge/bridge.def $(BUILD)/bridge/windows_bridge.obj $(BUILD)/bridge/kernel32.lib
+	$(LLD_LINK) /dll /noentry /nodefaultlib /def:$< /out:$@ /implib:$(BUILD)/bridge/bridge-import.lib $(BUILD)/bridge/windows_bridge.obj $(BUILD)/bridge/kernel32.lib
+
+$(BUILD)/bridge/windows-sync.exe: $(BUILD)/windows-sync.obj $(BUILD)/compatwin.lib $(BUILD)/kernel32.lib | $(BUILD)/bridge
+	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
+
+integration-test: bridge
+	python3 tests/wine_integration.py
+
+.PHONY: bridge-v2 integration-v2
+bridge-v2: $(BUILD)/bridge-v2-server $(BUILD)/v2/compatwin.dll $(BUILD)/v2/windows-v2.exe
+
+$(BUILD)/v2:
+	mkdir -p $@
+
+$(BUILD)/bridge-v2-server: bridge/v2/server.cpp bridge/v2/sync_dispatch.cpp bridge/v2/time_dispatch.cpp bridge/v2/dispatch.h include/bridge_v2.h $(BUILD)/libcompat_win32.so $(BUILD)/libcompat_runtime.so
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++17 -o $@ bridge/v2/server.cpp bridge/v2/sync_dispatch.cpp bridge/v2/time_dispatch.cpp $(ABI_LINK) -lcompat_runtime
+
+$(BUILD)/v2/kernel32.lib: bridge/v2/kernel32.def | $(BUILD)/v2
+	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@
+
+$(BUILD)/v2/ws2_32.lib: bridge/v2/ws2_32.def | $(BUILD)/v2
+	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@
+
+$(BUILD)/v2/compatwin.lib: tests/v2_imports.def | $(BUILD)/v2
+	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@
+
+$(BUILD)/v2/windows.obj: bridge/v2/windows.c include/bridge_v2.h | $(BUILD)/v2
+	$(CLANG) --target=x86_64-pc-windows-msvc -Iinclude -ffreestanding -fno-stack-protector -O2 -c $< -o $@
+
+$(BUILD)/v2/compatwin.dll: bridge/v2/bridge.def $(BUILD)/v2/windows.obj $(BUILD)/v2/kernel32.lib $(BUILD)/v2/ws2_32.lib
+	$(LLD_LINK) /dll /noentry /nodefaultlib /def:$< /out:$@ /implib:$(BUILD)/v2/bridge-import.lib $(BUILD)/v2/windows.obj $(BUILD)/v2/kernel32.lib $(BUILD)/v2/ws2_32.lib
+
+$(BUILD)/v2/windows-v2.obj: tests/windows_v2.c include/compat_win32.h | $(BUILD)/v2
+	$(CLANG) --target=x86_64-pc-windows-msvc -Iinclude -ffreestanding -fno-stack-protector -O2 -c $< -o $@
+
+$(BUILD)/v2/windows-v2.exe: $(BUILD)/v2/windows-v2.obj $(BUILD)/v2/compatwin.lib $(BUILD)/v2/kernel32.lib
+	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
+
+integration-v2: bridge-v2
+	python3 tests/wine_v2_integration.py
+
+bridge-v2: $(BUILD)/v2/windows-crash.exe
+
+$(BUILD)/v2/windows-crash.obj: tests/windows_crash.c include/compat_win32.h | $(BUILD)/v2
+	$(CLANG) --target=x86_64-pc-windows-msvc -Iinclude -ffreestanding -fno-stack-protector -O2 -c $< -o $@
+
+$(BUILD)/v2/windows-crash.exe: $(BUILD)/v2/windows-crash.obj $(BUILD)/v2/compatwin.lib $(BUILD)/v2/kernel32.lib
+	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
+
+# Wine development headers and import libraries (override for a local build).
+WINE_INCLUDE ?= /usr/include/wine
+WINE_LIB ?= /usr/lib/wine/x86_64-windows
+GUI_FLAGS := --target=x86_64-pc-windows-msvc -fms-extensions -ffreestanding -fno-stack-protector -O2
+
+.PHONY: gui gui-test
+gui: $(BUILD)/v2/compatwin.dll $(BUILD)/v2/window-test.exe
+
+$(BUILD)/v2/window-test.obj: gui/window_test.c gui/hardware_mode.inc | $(BUILD)/v2
+	$(CLANG) $(GUI_FLAGS) -I$(WINE_INCLUDE)/windows -I$(WINE_INCLUDE)/msvcrt -c $< -o $@
+
+$(BUILD)/v2/gui-bridge.obj: gui/bridge_probe.c include/compat_win32.h | $(BUILD)/v2
+	$(CLANG) $(GUI_FLAGS) -Iinclude -c $< -o $@
+
+$(BUILD)/v2/window-test.exe: $(BUILD)/v2/window-test.obj $(BUILD)/v2/gui-bridge.obj
+	$(LLD_LINK) /entry:entry /subsystem:windows /nodefaultlib /out:$@ $^ $(WINE_LIB)/libd3d11.a $(WINE_LIB)/libdxgi.a $(WINE_LIB)/libdxguid.a $(WINE_LIB)/libuser32.a $(WINE_LIB)/libkernel32.a
+
+gui-test: gui bridge-v2
+	python3 tests/gui_integration.py
+
+.PHONY: hardware-test
+hardware-test: gui bridge-v2
+	python3 tests/hardware_wayland.py --output "$(HARDWARE_OUTPUT)" --seconds "$(or $(HARDWARE_SECONDS),120)"
+
+.PHONY: process-status
+process-status: $(BUILD)/process-status.exe
+
+$(BUILD)/process-status.obj: tools/process_status.c | $(BUILD)
+	$(CLANG) $(GUI_FLAGS) -I$(WINE_INCLUDE)/windows -I$(WINE_INCLUDE)/msvcrt -c $< -o $@
+
+$(BUILD)/process-status.exe: $(BUILD)/process-status.obj
+	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $< $(WINE_LIB)/libkernel32.a
