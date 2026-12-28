@@ -67,6 +67,35 @@ The comparison rules out a blanket inability to start ordinary x64 PEs in
 this Wine prefix. It does not identify a Player-specific cause. No login or
 gameplay was verified.
 
+## Status-preserving attach-gap traces
+
+Two additional Wine 11.23 relay traces used copy-on-write clones of the
+clean prefix and the unchanged Player files. The first allowlisted module
+resolution, memory protection, FLS, heap and virtual-memory APIs. The second
+also included locale/text conversion and synchronization APIs. Both traces
+preserved the Player's baseline exit code, `0xC00000BB`.
+
+The reducer now recognizes Wine relay `Call`/`Ret` lines, which do not use
+the `trace:relay:` prefix. The previous parser missed these records; this
+correction changes the interpretation of earlier filtered relay traces.
+Before the WinSta wrapper, the expanded trace observed repeated critical
+section initialization, text conversion, locale mapping, FLS allocation,
+procedure lookup, memory protection and heap calls. It observed no
+allowlisted API inside the WinSta wrapper. After the wrapper, it observed one
+`HeapFree` call/return pair with a `TRUE` result. The call's module/caller
+cannot be attributed from the relay record. The Player attach still has no
+return or wrapper end.
+
+The post-WinSta allowlist currently covers module resolution, memory
+protection, FLS, heap/virtual memory, locale/text and synchronization. It
+does not cover file, registry, environment, process-identity, module-load or
+network APIs, and it cannot observe direct user-mode code that does not cross
+one of the selected exports. Security-related APIs and system-module data
+remain excluded. The trace therefore narrows the ordinary API sequence but
+does not establish that the remaining attach has no other activity. No
+independent API failure or relevant Wine compatibility defect was exposed,
+so no fix was added.
+
 `tools/summarize_syscalls.py` extracts the allowlisted call sequence from the
 sanitized trace. It automatically selected the thread that queried class
 `0x4d` (`014c`) and emitted the query status, hard-error return status and
@@ -93,9 +122,9 @@ The command does not install or modify Roblox binaries. It captures Wine
 module, loader, process and exception diagnostics, and writes redacted local
 traces and a path-free comparison summary.
 
-The next task is to identify whether any ordinary, non-security API returns
-an independently reproducible failure before the explicit termination. The
-observed module-information payload is security-sensitive, so this project
-will not alter it to influence the Player's decision. If a separate concrete
-behavior gap is confirmed, verify it with an ordinary PE test before
-considering a Wine change. No shim has been added to this project.
+The next task is to narrow the remaining ordinary user-mode activity without
+expanding into security-sensitive diagnostics. Any concrete candidate must
+be reproduced by an ordinary Windows PE and compared with reliable Windows
+behavior before a Wine fix is considered. The observed module-information
+payload is outside this investigation and will not be changed. No shim has
+been added to this project.

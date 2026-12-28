@@ -184,36 +184,69 @@ read system-module data, change Wine behavior, or change the Player.
 `tools/compare_attach_gap.py` compares the saved, redacted trace summaries
 with the light Player exit status and pairs same-thread
 `MODULE_InitDLL` call/return markers. It emits only attach boundaries, the
-callback return result when Wine logs it, a count of later target-thread records, and
-the presence of four allowlisted ordinary relay exports. It never prints
-Wine arguments, pointers, raw records or paths. Its synthetic regression
-test checks nested attach pairing, thread selection, status parity and
-pointer omission; `make test` runs it.
+callback return result when Wine logs it, a count of later target-thread
+records, and an allowlisted ordinary API sequence. It never prints Wine
+arguments, pointer values, raw records or paths. Return values are omitted
+except for `HeapFree`, whose documented Boolean result is reduced to
+`true`/`false`/`other` counts. Its synthetic regression test covers both
+Wine relay record formats, attach pairing, status parity and pointer
+omission; `make test` runs it.
 
 The reducer confirms that Wine 11.23's syscall-channel trace contains a
 `winsta.dll` `MODULE_InitDLL` return value of `1` on the Player thread. The
-filtered relay traces show only `process_attach` wrapper start/end markers,
-so their `END` marker alone is not evidence of the callback return value.
-In all three saved diagnostic summaries, the Player status remains
-`0xC00000BB`. The `RobloxPlayerBeta.dll` `MODULE_InitDLL` call has no paired
-return, and its `process_attach` wrapper has no end marker before exit.
+filtered relay traces show `process_attach` wrapper start/end markers, but
+those markers alone are not evidence of the callback's return value. The
+separate syscall-channel trace remains the source for the successful WinSta
+callback result. In both new relay summaries the Player status remains
+`0xC00000BB`; `RobloxPlayerBeta.dll` has no attach return or wrapper end.
 
-After the `winsta.dll` wrapper ends, neither filtered relay trace contains a
-call/return record for the four selected exports (`GetProcAddress`,
-`VirtualProtect`, `FlsAlloc` and `LCMapStringEx`). That is a limit of the
-allowlist, not proof that no other user-mode API ran. The reducer counts six
-and five later target-thread records in the two filtered relay logs and ten
-in the syscall-channel log; those counts describe channel output, not API
-call totals. The syscall-channel trace records the already documented final
-native-call sequence, but still does not reveal the Player's reason for
-terminating. No system-module query data was read or changed during this
-comparison.
+### Relay parser correction and expanded allowlists
 
-The smallest remaining observation gap is therefore the ordinary user-mode
-work inside the still-active Player DLL attach after the nested WinSta
-callback. Expanding full relay tracing previously changed the observed exit
-status, so broader relay logs cannot be treated as baseline behavior. The
-current evidence does not establish a new API failure.
+Wine 11.23 emits relay calls as `<thread>:Call module.Export(...)` and
+returns as `<thread>:Ret module.Export() ...`; these records do not carry the
+`trace:relay:` prefix used by other Wine channels. The earlier reducer only
+accepted the prefixed form and therefore undercounted calls. The parser now
+accepts both formats. A synthetic test exercises the actual Wine format and
+checks that arguments and pointer-like return values never reach the summary.
+
+The diagnostic filters were expanded in two steps, each run in a
+copy-on-write clone of the clean Wine prefix with the unchanged Player files.
+The `memory` profile includes module resolution, memory protection, FLS, heap
+and virtual-memory calls. The `runtime` profile adds locale/text conversion
+and synchronization calls. Both runs preserved the light baseline exit code
+`0xC00000BB`.
+
+| Profile and interval | Allowlisted calls / returns | Safe result retained |
+|---|---|---|
+| `memory`, outer attach before WinSta | `FlsAlloc` 3/3; `GetProcAddress` 11/11; `GetProcessHeap` 1/1; `VirtualProtect` 6/6; `NtProtectVirtualMemory` 6/6; `HeapFree` 1/1 | `HeapFree` returned `TRUE` |
+| `memory`, inside WinSta attach | None in the profile | None |
+| `memory`, after WinSta wrapper end | `HeapFree` 1/1 | `HeapFree` returned `TRUE` |
+| `runtime`, outer attach before WinSta | `InitializeCriticalSectionEx` 92/92; `MultiByteToWideChar` 10/10; `WideCharToMultiByte` 18/18; `FlsAlloc` 3/3; `GetProcAddress` 11/11; `GetProcessHeap` 1/1; `VirtualProtect` 6/6; `NtProtectVirtualMemory` 6/6; `LCMapStringEx` 4/4; `HeapFree` 1/1 | The one pre-WinSta `HeapFree` returned `TRUE` |
+| `runtime`, inside WinSta attach | None in the profile | None |
+| `runtime`, after WinSta wrapper end | `HeapFree` 1/1 | `HeapFree` returned `TRUE` |
+
+No allowlisted locale or synchronization call was seen inside the WinSta
+wrapper or after it. Each log contains seven target-thread records after the
+wrapper end; the allowed `HeapFree` pair accounts for two of them. The
+remaining records are not classified as ordinary API calls by these
+profiles. The after-WinSta `HeapFree` caller cannot be identified from these
+records, so it is not attributed to RobloxPlayerBeta.dll specifically.
+
+These are API-name/call-count observations, not proof that the calls were
+made by the Player module. The filtered records do not expose arguments or
+most return values. Categories still outside the allowlist include file,
+registry, environment, process identity, module-name/load operations, and
+network APIs. Security/debug/cryptography calls and system-module data remain
+out of scope. Direct user-mode code that does not cross an allowlisted Wine
+export is also invisible. Therefore the trace narrows, but does not close,
+the attach gap.
+
+No concrete compatibility defect was found in the expanded interval. The
+only retained post-WinSta result is `HeapFree=TRUE`, which does not establish
+an API discrepancy. No specific failure candidate emerged for a new ordinary
+PE reproduction, and no Wine fix or shim was added. The missing
+`FlsGetValue2` lookup and the independently reproduced hard-error stub remain
+separately observed but unlinked to the Player's decision.
 
 The independent ordinary FLS probes still establish only that Wine 11.23
 does not resolve `FlsGetValue2`, while ordinary FLS operations and a separate
@@ -359,3 +392,36 @@ python3 tools/player_trace.py \
 
 Compare this result with the same prefix without `+relay`; even filtered
 relay tracing adds instrumentation.
+
+For the current ordinary-API allowlists, use a separate clean prefix clone
+for each profile. The profile generator prints only the selected export
+names; the trace helper writes local redacted logs, and the reducer writes a
+pointer-free summary:
+
+```sh
+profile=runtime  # use memory for the first, smaller pass
+prefix_copy="/tmp/roblox-${profile}-prefix"
+trace_output="/tmp/roblox-${profile}-trace"
+cp -a --reflink=auto /path/to/clean-prefix "$prefix_copy"
+relay_include=$(python3 tools/compare_attach_gap.py --show-relay-include "$profile")
+WINEPREFIX="$prefix_copy" /path/to/wine reg add 'HKCU\Software\Wine\Debug' \
+  /v RelayInclude /t REG_SZ /d "$relay_include" /f
+python3 tools/player_trace.py \
+  --wine /path/to/wine \
+  --prefix "$prefix_copy" \
+  --target /path/to/RobloxPlayerBeta.exe \
+  --helper build/process-status.exe \
+  --wine-debug '+relay,+module,+loaddll,+seh,+process' \
+  --output "$trace_output"
+python3 tools/compare_attach_gap.py \
+  --baseline-summary /path/to/light-player-summary.json \
+  --profile "$profile" \
+  --trace "$profile" "$trace_output/summary.json" \
+  "$trace_output/wine-loader-seh.log"
+```
+
+Run the `memory` profile before `runtime`; do not reuse the same prefix. The
+comparison exits successfully as a report even when an instrumented Player
+run changes status, so check `baseline_status_preserved` before using its
+call sequence as baseline evidence. Only the API names and safe `HeapFree`
+Boolean counts are retained in the reducer output.

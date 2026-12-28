@@ -16,6 +16,15 @@ successfully, calls the Wine `NtRaiseHardError` stub (which returns
 query. The reason for the Player's decision remains unknown; no module data
 was inspected or changed.
 
+Two additional allowlisted relay traces in copy-on-write prefixes retained
+the same `STATUS_NOT_SUPPORTED` exit. They captured memory, FLS, locale/text
+and synchronization export names without retaining call arguments. Only one
+allowlisted export appears after the WinSta wrapper: `HeapFree`, returning
+`TRUE`. Its caller is not identifiable from these traces. File, registry,
+environment, process-identity, module-load and network API categories remain
+unobserved, while security-related diagnostics remain excluded. No concrete
+ordinary API defect was established.
+
 ## Remaining integration work
 
 | Area | Current evidence | Next ordinary test |
@@ -46,10 +55,11 @@ executable reaches its entry point under Wine 11.23. It also reproduces a
 missing `FlsGetValue2` lookup while ordinary FLS operations pass. The Player
 lookup occurs during `RobloxPlayerBeta.dll` process attach. An ordinary test
 DLL completes its own process attach after the same missing lookup, so the
-lookup alone is not unconditionally fatal to Wine's loader. A filtered relay
-trace shows successful memory protection, FLS allocation and
-`LCMapStringEx` resolution after the missing lookup. `winsta.dll` attach also
-returns success. The Player's own attach callback does not return. Wine's
-`NtRaiseHardError` stub returns `STATUS_NOT_IMPLEMENTED` in an ordinary PE
-probe; its relation to the Player exit remains unknown. See
+lookup alone is not unconditionally fatal to Wine's loader. Filtered relay
+traces show memory protection, FLS allocation, critical-section setup,
+locale/text conversion and one post-WinSta `HeapFree` returning `TRUE`.
+`winsta.dll` attach also returns success in the syscall-channel trace. The
+Player's own attach callback does not return. Wine's `NtRaiseHardError` stub
+returns `STATUS_NOT_IMPLEMENTED` in an ordinary PE probe; its relation to the
+Player exit remains unknown. See
 [STARTUP_COMPARISON.md](STARTUP_COMPARISON.md).

@@ -15,40 +15,82 @@ spec.loader.exec_module(module)
 trace = """\
 0024:trace:module:process_attach (L\"RobloxPlayerBeta.dll\",0000000000000000) - START
 0024:trace:module:MODULE_InitDLL (0000000011111111 L\"RobloxPlayerBeta.dll\",PROCESS_ATTACH,0000000000000000) - CALL
-0024:trace:relay:Ret kernelbase.VirtualProtect(aaaaaaaa,bbbbbbbb,cccccccc) retval=00000001
+0024:trace:relay:load_list L\"RelayInclude\" = L\"private-filter-value\"
+0024:trace:relay:\x01Ret kernelbase.VirtualProtect(aaaaaaaa,bbbbbbbb,cccccccc) retval=00000001
 0024:trace:module:process_attach (L\"winsta.dll\",0000000000000000) - START
+0024:trace:relay:\x01Call kernelbase.EnterCriticalSection(99999999)
 0024:trace:module:MODULE_InitDLL (0000000012345678 L\"winsta.dll\",PROCESS_ATTACH,0000000000000000) - CALL
 0024:trace:module:MODULE_InitDLL (0000000011112222 L\"kernelbase.dll\",PROCESS_ATTACH,0000000000000000) - CALL
 0024:trace:module:MODULE_InitDLL (0000000011112222,PROCESS_ATTACH,0000000000000000) - RETURN 1
 0024:trace:module:MODULE_InitDLL (0000000012345678,PROCESS_ATTACH,0000000000000000) - RETURN 1
 0024:trace:module:process_attach (L\"winsta.dll\",0000000000000000) - END
+0024:Call kernelbase.HeapFree(99999999,aaaaaaaa,bbbbbbbb)
+0024:Ret kernelbase.HeapFree() retval=00000001
 0030:trace:relay:Ret kernelbase.GetProcAddress(dddddddd,eeeeeeee) retval=ffffffff
 0024:trace:seh:handle_syscall_opcode rax 0x1234, rip 0x5678
 0024:fixme:ntdll:NtRaiseHardError sanitized fixture marker
 """
 
-detail = module.summarize_trace(trace)
+detail = module.summarize_trace(trace, "memory")
 assert detail["target_thread"] == "0024"
 assert detail["winsta_process_attach_end_seen"] is True
 assert detail["winsta_entry_return_observed"] is True
 assert detail["player_entry_return_observed"] is None
 assert detail["player_process_attach_end_seen"] is False
-assert detail["target_thread_records_after_winsta_end"] == 2
-assert detail["selected_ordinary_exports_after_winsta_end"] == []
+assert detail["target_thread_records_after_winsta_end"] == 4
+assert detail["observed_ordinary_exports_after_winsta_end"] == ["HeapFree"]
+assert detail["safe_boolean_results_by_attach_phase"]["outer_attach_after_winsta"][
+    "HeapFree"] == {"true": 1, "false": 0, "other": 0, "unreported": 0}
+assert detail["ordinary_relay_events_by_attach_phase"]["outer_attach_before_winsta"] == {
+    "VirtualProtect": {"calls": 0, "returns": 1}}
+assert detail["relay_filter_metadata_records_by_attach_phase"] == {
+    "outer_attach_before_winsta": 1, "inside_winsta_attach": 0,
+    "outer_attach_after_winsta": 0}
+assert "system-module information and protected decisions" in detail["not_in_scope_categories"]
 encoded = json.dumps(detail)
-for value in ("aaaaaaaa", "bbbbbbbb", "cccccccc", "dddddddd", "eeeeeeee", "12345678"):
+for value in ("99999999", "aaaaaaaa", "bbbbbbbb", "cccccccc", "dddddddd", "eeeeeeee",
+              "12345678"):
     assert value not in encoded
 assert "NtRaiseHardError" not in encoded
+assert "private-filter-value" not in encoded
 
 export_trace = trace.replace(
     "0024:trace:seh:",
-    "0024:trace:relay:Call kernelbase.FlsAlloc(11111111,22222222)\n"
+    "0024:trace:relay:\x01Call kernelbase.FlsAlloc(11111111,22222222)\n"
     "0024:trace:seh:",
 )
 export_detail = module.summarize_trace(export_trace)
-assert export_detail["selected_ordinary_exports_after_winsta_end"] == ["FlsAlloc"]
+assert export_detail["observed_ordinary_exports_after_winsta_end"] == ["FlsAlloc"]
 assert "11111111" not in json.dumps(export_detail)
 assert "22222222" not in json.dumps(export_detail)
+
+runtime_trace = export_trace.replace(
+    "0024:trace:seh:",
+    "0024:Call kernelbase.HeapAlloc(33333333,44444444)\n"
+    "0024:Ret kernelbase.HeapAlloc() retval=ffffffffffffffff\n"
+    "0024:Call kernelbase.LCMapStringEx(55555555,66666666)\n"
+    "0024:Call kernelbase.WaitOnAddress(77777777,88888888)\n"
+    "0024:trace:seh:",
+)
+runtime_detail = module.summarize_trace(runtime_trace, "runtime")
+assert runtime_detail["observed_exports_by_category"]["heap-and-virtual-memory"] == [
+    "HeapAlloc", "HeapFree"]
+assert runtime_detail["observed_exports_by_category"]["locale-and-text"] == ["LCMapStringEx"]
+assert runtime_detail["observed_exports_by_category"]["synchronization"] == ["WaitOnAddress"]
+assert runtime_detail["ordinary_relay_events_by_attach_phase"]["outer_attach_after_winsta"][
+    "HeapFree"] == {"calls": 1, "returns": 1}
+assert runtime_detail["ordinary_relay_events_by_attach_phase"]["inside_winsta_attach"][
+    "EnterCriticalSection"]["calls"] == 1
+for value in ("33333333", "44444444", "55555555", "66666666", "77777777", "88888888",
+              "ffffffffffffffff", "99999999", "aaaaaaaa", "bbbbbbbb"):
+    assert value not in json.dumps(runtime_detail)
+
+include = module.render_relay_include("runtime")
+assert "kernelbase.HeapAlloc" in include
+assert "kernel32.WaitOnAddress" in include
+for forbidden in ("NtQuerySystemInformation", "NtRaiseHardError", "NtTerminateProcess",
+                  "LoadLibraryW", "GetCommandLineW"):
+    assert forbidden not in include
 
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)

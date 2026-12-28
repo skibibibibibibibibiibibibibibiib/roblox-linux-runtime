@@ -13,22 +13,28 @@ This is a working plan. Update it when tests establish new results.
   startup trace.
 - A tested attach-gap reducer that pairs direct Wine loader callback returns
   and confirms the nested `winsta.dll` callback returned success while the
-  outer Player attach did not return.
+  outer Player attach did not return. It parses both Wine relay call formats,
+  summarizes expanded memory/runtime allowlists without arguments, and keeps
+  only safe Boolean result counts.
 
 ## Next
 
 1. Track the work in [issue #1](https://github.com/skibibibibibibibibiibibibibibiib/roblox-linux-runtime/issues/1).
    Preserve the baseline Player status while identifying ordinary user-mode
    calls inside the still-active `RobloxPlayerBeta.dll` attach after the
-   successful nested WinSta callback. Filtered traces have not logged any of
-   the four currently selected ordinary exports in that interval; this does
-   not rule out unselected calls. Broad relay tracing changed the exit status.
-2. Reproduce each ordinary API candidate with a standalone Windows PE under
-   Wine 11.23 and compare it with reliable Windows documentation or an
-   independent Windows test. The missing `FlsGetValue2` lookup and the Wine
-   `NtRaiseHardError` stub result are independently observed, but neither has
-   a verified causal link to the Player's exit. The default probe suite does
-   not issue a system-module information query.
+   successful nested WinSta callback. The `memory` and `runtime` allowlist
+   runs preserved `0xC00000BB`; they show one post-WinSta `HeapFree` pair
+   returning `TRUE`, but its caller is unknown. File, registry, environment,
+   process-identity, module-load and network API categories remain outside
+   these profiles. Continue only with status-preserving, name-only ordinary
+   API filters; do not broaden into security or system-module information.
+2. For any concrete candidate failure, build a standalone Windows PE under
+   Wine 11.23 and compare its behavior with reliable Windows documentation or
+   an independent Windows test. The observed `HeapFree` result is `TRUE`; no
+   other new compatibility discrepancy was established. The missing
+   `FlsGetValue2` lookup and Wine's `NtRaiseHardError` stub remain separately
+   observed but unlinked to the Player's decision. The default probe suite
+   does not issue a system-module information query.
 3. If a concrete, relevant API difference is established, implement only a
    narrow Wine-compatible fix with an ordinary PE regression test. Retest the
    unchanged Player only when evidence supports the change.

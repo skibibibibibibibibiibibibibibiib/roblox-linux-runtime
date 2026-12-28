@@ -25,9 +25,72 @@ MODULE_INIT_RETURN_RE = re.compile(
     re.IGNORECASE,
 )
 RELAY_EXPORT_RE = re.compile(
-    r'^([0-9a-f]{4}):trace:relay:(?:Call|Ret)\s+'
+    r'^([0-9a-f]{4}):(?:trace:relay:)?\x01?(Call|Ret)\s+'
     r'(?:[A-Za-z0-9_]+\.)?([A-Za-z0-9_]+)\(', re.IGNORECASE)
-SAFE_EXPORTS = ("GetProcAddress", "VirtualProtect", "FlsAlloc", "LCMapStringEx")
+RELAY_LIST_METADATA_RE = re.compile(
+    r'^([0-9a-f]{4}):trace:relay:load_list\b', re.IGNORECASE)
+RELAY_RETURN_VALUE_RE = re.compile(r'\bretval=([0-9a-fA-F]+)\b', re.IGNORECASE)
+PROFILE_CATEGORIES = {
+    "historical": {
+        "module-resolution": ("GetProcAddress",),
+        "memory-protection": ("VirtualProtect", "NtProtectVirtualMemory"),
+        "fls": ("FlsAlloc", "FlsSetValue", "FlsGetValue", "FlsFree"),
+    },
+    "memory": {
+        "module-resolution": ("GetProcAddress",),
+        "memory-protection": ("VirtualProtect", "NtProtectVirtualMemory"),
+        "fls": ("FlsAlloc", "FlsSetValue", "FlsGetValue", "FlsFree"),
+        "heap-and-virtual-memory": (
+            "GetProcessHeap", "HeapAlloc", "HeapReAlloc", "HeapFree",
+            "VirtualAlloc", "VirtualFree", "VirtualQuery",
+        ),
+    },
+    "runtime": {
+        "module-resolution": ("GetProcAddress",),
+        "memory-protection": ("VirtualProtect", "NtProtectVirtualMemory"),
+        "fls": ("FlsAlloc", "FlsSetValue", "FlsGetValue", "FlsFree"),
+        "heap-and-virtual-memory": (
+            "GetProcessHeap", "HeapAlloc", "HeapReAlloc", "HeapFree",
+            "VirtualAlloc", "VirtualFree", "VirtualQuery",
+        ),
+        "locale-and-text": (
+            "LCMapStringEx", "MultiByteToWideChar", "WideCharToMultiByte",
+            "GetLocaleInfoEx",
+        ),
+        "synchronization": (
+            "InitializeCriticalSectionEx", "EnterCriticalSection",
+            "LeaveCriticalSection", "DeleteCriticalSection",
+            "TryEnterCriticalSection", "InitOnceExecuteOnce",
+            "AcquireSRWLockExclusive", "ReleaseSRWLockExclusive",
+            "WaitOnAddress", "WakeByAddressSingle",
+        ),
+    },
+}
+NOT_IN_SCOPE = (
+    "module names and LoadLibrary calls",
+    "environment, file, registry and process identity APIs",
+    "network, authentication, cryptography and debug/security APIs",
+    "system-module information and protected decisions",
+)
+
+
+def profile_exports(profile):
+    if profile not in PROFILE_CATEGORIES:
+        raise ValueError(f"unknown relay profile: {profile}")
+    return tuple(dict.fromkeys(
+        export for exports in PROFILE_CATEGORIES[profile].values() for export in exports
+    ))
+
+
+def render_relay_include(profile):
+    """Return a Wine RelayInclude list limited to ordinary API categories."""
+    exports = profile_exports(profile)
+    entries = []
+    for export in exports:
+        modules = ("ntdll",) if export == "NtProtectVirtualMemory" else (
+            "kernel32", "kernelbase")
+        entries.extend(f"{module}.{export}" for module in modules)
+    return ";".join(entries)
 
 
 def read_exit_status(path):
@@ -58,7 +121,20 @@ def _entry_returns(lines, target_thread, first_index, last_index):
     return returns
 
 
-def summarize_trace(text):
+def _safe_boolean_result(line):
+    """Reduce a known BOOL result to a label and discard the raw return value."""
+    match = RELAY_RETURN_VALUE_RE.search(line)
+    if not match:
+        return "unreported"
+    value = int(match.group(1), 16)
+    if value == 0:
+        return "false"
+    if value == 1:
+        return "true"
+    return "other"
+
+
+def summarize_trace(text, profile="historical"):
     lines = text.splitlines()
     starts = [(index, match.group(1).lower())
               for index, line in enumerate(lines)
@@ -88,12 +164,64 @@ def summarize_trace(text):
                             for _, module, phase in attach_markers)
     thread_tail = [line for line in lines[winsta_end + 1:]
                    if (match := THREAD_RE.match(line)) and match.group(1).lower() == thread]
-    selected_after = []
-    for api in SAFE_EXPORTS:
-        if any((match := RELAY_EXPORT_RE.match(line)) and
-               match.group(1).lower() == thread and match.group(2).lower() == api.lower()
-               for line in thread_tail):
-            selected_after.append(api)
+    exports = profile_exports(profile)
+    phases = {
+        "outer_attach_before_winsta": {},
+        "inside_winsta_attach": {},
+        "outer_attach_after_winsta": {},
+    }
+    filter_metadata = {
+        "outer_attach_before_winsta": 0,
+        "inside_winsta_attach": 0,
+        "outer_attach_after_winsta": 0,
+    }
+    safe_boolean_results = {
+        "outer_attach_before_winsta": {},
+        "inside_winsta_attach": {},
+        "outer_attach_after_winsta": {},
+    }
+    for index, line in enumerate(lines[player_start:winsta_end + 1], start=player_start):
+        metadata = RELAY_LIST_METADATA_RE.match(line)
+        if metadata and metadata.group(1).lower() == thread:
+            phase = "inside_winsta_attach" if index >= winsta_start else "outer_attach_before_winsta"
+            filter_metadata[phase] += 1
+        match = RELAY_EXPORT_RE.match(line)
+        if match and match.group(1).lower() == thread:
+            api = next((name for name in exports if name.lower() == match.group(3).lower()), None)
+            if not api:
+                continue
+            phase = "inside_winsta_attach" if index >= winsta_start else "outer_attach_before_winsta"
+            counts = phases[phase].setdefault(api, {"calls": 0, "returns": 0})
+            direction = "calls" if match.group(2).lower() == "call" else "returns"
+            counts[direction] += 1
+            if api == "HeapFree" and direction == "returns":
+                result = _safe_boolean_result(line)
+                results = safe_boolean_results[phase].setdefault(
+                    api, {"true": 0, "false": 0, "other": 0, "unreported": 0})
+                results[result] += 1
+    for line in thread_tail:
+        metadata = RELAY_LIST_METADATA_RE.match(line)
+        if metadata and metadata.group(1).lower() == thread:
+            filter_metadata["outer_attach_after_winsta"] += 1
+        match = RELAY_EXPORT_RE.match(line)
+        if match and match.group(1).lower() == thread:
+            api = next((name for name in exports if name.lower() == match.group(3).lower()), None)
+            if not api:
+                continue
+            counts = phases["outer_attach_after_winsta"].setdefault(
+                api, {"calls": 0, "returns": 0})
+            direction = "calls" if match.group(2).lower() == "call" else "returns"
+            counts[direction] += 1
+            if api == "HeapFree" and direction == "returns":
+                result = _safe_boolean_result(line)
+                results = safe_boolean_results["outer_attach_after_winsta"].setdefault(
+                    api, {"true": 0, "false": 0, "other": 0, "unreported": 0})
+                results[result] += 1
+    observed_after = sorted(phases["outer_attach_after_winsta"])
+    observed_by_category = {
+        category: [api for api in allowed if api in phases["outer_attach_after_winsta"]]
+        for category, allowed in PROFILE_CATEGORIES[profile].items()
+    }
 
     return {
         "target_thread": thread,
@@ -105,17 +233,27 @@ def summarize_trace(text):
         "winsta_process_attach_start_line": winsta_start + 1,
         "winsta_process_attach_end_line": winsta_end + 1,
         "target_thread_records_after_winsta_end": len(thread_tail),
-        "selected_ordinary_exports_after_winsta_end": selected_after,
-        "selected_export_scope": list(SAFE_EXPORTS),
+        "relay_profile": profile,
+        "allowlisted_ordinary_categories": list(PROFILE_CATEGORIES[profile]),
+        "ordinary_relay_events_by_attach_phase": phases,
+        "safe_boolean_results_by_attach_phase": safe_boolean_results,
+        "relay_filter_metadata_records_by_attach_phase": filter_metadata,
+        "observed_ordinary_exports_after_winsta_end": observed_after,
+        "observed_exports_by_category": observed_by_category,
+        "not_in_scope_categories": list(NOT_IN_SCOPE),
+        "phase_scope_note": (
+            "Events are attributed to the target thread and outer attach interval; "
+            "caller-module attribution is not available."
+        ),
     }
 
 
-def compare(baseline_summary, traces):
+def compare(baseline_summary, traces, profile="historical"):
     baseline = read_exit_status(baseline_summary)
     results = []
     for name, summary_path, log_path in traces:
         status = read_exit_status(summary_path)
-        detail = summarize_trace(Path(log_path).read_text(errors="replace"))
+        detail = summarize_trace(Path(log_path).read_text(errors="replace"), profile)
         results.append({
             "name": name,
             "windows_exit_code": status,
@@ -127,15 +265,25 @@ def compare(baseline_summary, traces):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--baseline-summary", type=Path, required=True)
+    parser.add_argument("--baseline-summary", type=Path)
+    parser.add_argument("--profile", choices=tuple(PROFILE_CATEGORIES), default="historical")
     parser.add_argument(
-        "--trace", nargs=3, action="append", required=True,
+        "--show-relay-include", choices=tuple(PROFILE_CATEGORIES),
+        help="print a safe RelayInclude list for one allowlist profile and exit",
+    )
+    parser.add_argument(
+        "--trace", nargs=3, action="append",
         metavar=("NAME", "SUMMARY_JSON", "SANITIZED_LOG"),
         help="compare one diagnostic trace with the light baseline; repeat as needed",
     )
     args = parser.parse_args()
+    if args.show_relay_include:
+        print(render_relay_include(args.show_relay_include))
+        return
+    if args.baseline_summary is None or not args.trace:
+        parser.error("--baseline-summary and at least one --trace are required")
     try:
-        result = compare(args.baseline_summary, args.trace)
+        result = compare(args.baseline_summary, args.trace, args.profile)
     except (OSError, ValueError, json.JSONDecodeError) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))

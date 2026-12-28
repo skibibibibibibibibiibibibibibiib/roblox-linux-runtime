@@ -15,10 +15,12 @@ Wine 11.23's syscall-channel trace pairs a successful nested `winsta.dll`
 attach callback with return value `1`. The outer `RobloxPlayerBeta.dll`
 attach still has no logged return before the Player calls process
 termination with `STATUS_NOT_SUPPORTED`. Filtered relay and syscall
-diagnostics preserved the baseline exit status. The selected ordinary API
-allowlist has no call records after the WinSta callback, but this does not
-rule out other untraced user-mode calls. The actual reason for termination
-remains unknown.
+diagnostics preserved the baseline exit status. Expanded filtered relay
+traces show one `HeapFree` call and return after the WinSta wrapper, with a
+`TRUE` result; its caller is unknown. No other allowlisted calls appear in
+that interval. The allowlist omits several ordinary API categories, so the
+trace does not rule out other unobserved user-mode activity. The reason for
+termination remains unknown.
 
 An independent ordinary PE reproduces the missing `kernelbase.dll`
 `FlsGetValue2` lookup; normal FLS operations and a separate DLL attach pass
@@ -30,9 +32,10 @@ justified. No graphics initialization, login or gameplay has been verified.
 The [`Wine syscall summarizer`](tools/summarize_syscalls.py) extracts selected
 syscall names and results without reporting pointer arguments. The
 [`attach-gap reducer`](tools/compare_attach_gap.py) pairs same-thread loader
-attach call/return markers and compares saved diagnostic exit statuses while
-omitting raw arguments and trace lines. Its synthetic regression test runs
-as part of `make test`.
+attach call/return markers and parses both Wine relay call formats. It
+compares saved diagnostic exit statuses and emits API names and call counts
+without arguments or pointer values. Its synthetic regression test runs as
+part of `make test`.
 
 ## Architecture
 
@@ -171,11 +174,14 @@ does not issue the system-module information query.
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [roadmap](ROADMAP.md).
 Development is ongoing. The WinSta callback's successful return is now
 distinguished from its outer loader marker, and the Player DLL's attach still
-has no return. The minimal next step is to identify ordinary user-mode calls
-in the remaining attach interval without broad relay tracing that changes
-the exit status. System-module query data is outside the active investigation
-and is not issued by the default PE probe suite. No compatibility fix has
-been justified yet.
+has no return. Expanded status-preserving relay filters show one post-WinSta
+`HeapFree` pair, but do not identify its caller. File, registry, environment,
+process identity, module-load and network API categories remain outside the
+current allowlist; security-related activity and system-module data remain
+out of scope. No independently reproduced ordinary API incompatibility has
+been tied to the Player's exit, so no compatibility fix has been justified.
+The next task is to isolate relevant ordinary work in the remaining attach
+gap and test any specific failure with a separate Windows PE.
 
 ## AI development transparency
 
