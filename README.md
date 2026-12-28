@@ -121,6 +121,7 @@ python3 tools/player_trace.py \
 The trace tool clears bridge and DXVK environment variables. Use a prefix
 without DXVK installed or enabled. The output summary omits file paths and
 the local Wine log is redacted. Review any diagnostic output before sharing.
+The active investigation is tracked in [issue #1](https://github.com/skibibibibibibibibiibibibibibiib/roblox-linux-runtime/issues/1).
 
 ## Development
 

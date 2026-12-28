@@ -12,7 +12,8 @@ This is a working plan. Update it when tests establish new results.
 
 ## Next
 
-1. Review the early loader trace and determine whether any documented
+1. Track this work in [issue #1](https://github.com/skibibibibibibibibiibibibibibiib/roblox-linux-runtime/issues/1). Review the early loader trace
+   and determine whether any documented
    Windows capability failure can be reproduced with an ordinary minimal
    executable. The `NtRaiseHardError` stub notice is a lead only.
 2. If a specific behavior is reproduced, identify whether Wine or this
