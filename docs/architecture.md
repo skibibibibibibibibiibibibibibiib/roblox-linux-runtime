@@ -43,3 +43,13 @@ license remains to be chosen.
 Official Player binaries are never modified. The project does not bypass,
 disable or interfere with application protections. A generic startup status
 does not establish the cause of failure.
+
+## Keep system DLL fixes in Wine
+
+Wine owns ordinary Windows API exports and their behavior. The startup
+investigation observed and independently reproduced a missing dynamic lookup
+for `FlsGetValue2` in Wine 11.23 while standard FLS operations passed. This
+project does not add a bridge shim for that export. If the behavior is shown
+to affect an application, a narrowly scoped Wine implementation and focused
+Wine tests are the appropriate candidate. The current evidence does not tie
+the lookup to the Roblox Player exit.

@@ -7,8 +7,9 @@ for the Windows app. Roblox does not list Linux as supported. The official
 describes launching an experience from a browser.
 
 The hardware test verifies one D3D11 presentation path through Wine and
-DXVK on the RTX 5070. It does not establish which graphics API a particular
-Player build selects or whether it starts successfully.
+DXVK on the RTX 5070. The tested Player build exits with
+`STATUS_NOT_SUPPORTED` before any D3D11 or DXGI module load was observed.
+The exit cause remains unknown.
 
 ## Remaining integration work
 
@@ -29,5 +30,12 @@ Any compatibility restriction must be respected. The project includes no
 Player binary changes or protection overrides.
 
 The Player startup result is described in
-[STARTUP_COMPARISON.md](STARTUP_COMPARISON.md). No specific missing API
-has been identified and no gameplay has been verified.
+[STARTUP_COMPARISON.md](STARTUP_COMPARISON.md). A missing export lookup is
+reproduced, but no failure explaining the Player exit has been identified.
+No gameplay has been verified.
+
+The same-prefix startup comparison establishes that a minimal Windows x64
+executable reaches its entry point under Wine 11.23. It also reproduces a
+missing `FlsGetValue2` lookup while ordinary FLS operations pass. The Player
+requests that export, but its role in the Player exit remains unknown. See
+[STARTUP_COMPARISON.md](STARTUP_COMPARISON.md).

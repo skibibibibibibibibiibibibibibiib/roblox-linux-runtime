@@ -177,3 +177,31 @@ $(BUILD)/status-child.obj: tests/windows_status_child.c | $(BUILD)
 
 $(BUILD)/status-child.exe: $(BUILD)/status-child.obj $(BUILD)/kernel32.lib
 	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
+
+.PHONY: startup-probe
+startup-probe: process-status $(BUILD)/windows-startup-probe.exe
+
+$(BUILD)/startup-kernel32.lib: tests/startup_kernel32.def | $(BUILD)
+	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@
+
+$(BUILD)/windows-startup-probe.obj: tests/windows_startup_probe.c | $(BUILD)
+	$(CLANG) --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -c $< -o $@
+
+$(BUILD)/windows-startup-probe.exe: $(BUILD)/windows-startup-probe.obj $(BUILD)/startup-kernel32.lib
+	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
+
+$(BUILD)/fls-kernel32.lib: tests/fls_kernel32.def | $(BUILD)
+	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@
+
+$(BUILD)/windows-fls-probe.obj: tests/windows_fls_probe.c | $(BUILD)
+	$(CLANG) --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -c $< -o $@
+
+$(BUILD)/windows-fls-probe.exe: $(BUILD)/windows-fls-probe.obj $(BUILD)/fls-kernel32.lib
+	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
+
+.PHONY: startup-probes
+startup-probes: startup-probe $(BUILD)/windows-fls-probe.exe
+
+.PHONY: startup-probe-test
+startup-probe-test: build/windows-startup-probe.exe build/windows-fls-probe.exe
+	python3 tests/wine_startup_probes.py

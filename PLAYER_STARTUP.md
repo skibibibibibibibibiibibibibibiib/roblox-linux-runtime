@@ -2,53 +2,54 @@
 
 ## Observed result
 
-The official installer placed the official x64 Player in a dedicated Wine
-11.23 prefix. It returned 7 and its log reported that the client did not
-signal startup.
+Wine 11.23 returns **0xC00000BB (STATUS_NOT_SUPPORTED)** for the unchanged
+official x64 Player in a Wine + DXVK + bridge setup and in a fresh Wine-only
+prefix. The tested Player executables had identical SHA-256 hashes. Wine
+creates the process and the status helper retrieves the full exit code.
 
-A direct Player launch and a launch through the Win32 process status helper
-returned the Windows exit code **0xC00000BB (STATUS_NOT_SUPPORTED)**. A
-Wine plus DXVK run with the v2 bridge active returned the same status as a
-fresh Wine-only run. The two installed Player executables had identical
-SHA-256 hashes.
+## Same-prefix comparison
 
-## Last observable stage
+A minimal x64 PE launched in the same fresh Wine prefix through the same
+status helper. Its entry point called `GetModuleHandleW(NULL)` and exited
+with its known sentinel `0x51A7`. This confirms ordinary PE entry-point
+execution and the basic process status path in that environment.
 
-Wine's targeted `+loaddll,+seh` trace showed the Player executable image and
-Windows runtime modules loading. The helper created the process and retrieved
-its status. No D3D11 or DXGI module load, bridge call or Player startup log
-was observed. The trace contains no Wine `err:` records.
+A separate ordinary PE looked for `FlsGetValue2` in `kernelbase.dll`.
+Wine 11.23 did not export it. The probe then successfully used
+`FlsAlloc`, `FlsSetValue`, `FlsGetValue` and `FlsFree`. The Player trace
+contains the same missing-export lookup. No evidence currently shows
+whether this lookup is optional for the Player or contributes to its exit.
 
-A Wine `NtRaiseHardError` stub notice appeared near process exit. The trace
-does not establish that it caused the status. Image loading also does not
-prove that the application's main entry point ran.
+The Player image and the shared `ntdll.dll`, `kernelbase.dll` and
+`kernel32.dll` modules load. There are no Wine `err:` records and no
+D3D11 or DXGI module load in the trace. Wine also logs an
+`NtRaiseHardError` stub notice near exit. Its relation to the status is
+unknown. The Player's entry-point execution is not established.
 
-The exact cause remains unknown. No specific missing API, dependency failure
-or independently reproduced Wine compatibility problem has been identified.
-No login or gameplay was verified.
+The comparison rules out a blanket inability to start ordinary x64 PEs in
+this Wine prefix. It does not identify a Player-specific cause. No login or
+gameplay was verified.
 
 ## Reproduction
 
-The startup comparison and its findings are in
-[STARTUP_COMPARISON.md](STARTUP_COMPARISON.md). To collect a scoped trace from
-an initialized Wine prefix and an existing unmodified Player:
+Build the probes and helper, then run the same-prefix comparison:
 
 ```sh
-make process-status
-python3 tools/player_trace.py \
+make startup-probes
+python3 tools/compare_player_probe.py \
   --wine /path/to/wine \
   --prefix /path/to/clean-prefix \
   --player /path/to/RobloxPlayerBeta.exe \
-  --helper build/process-status.exe \
-  --output /tmp/roblox-player-trace
+  --output /tmp/roblox-startup-comparison
 ```
 
-Use a dedicated Wine prefix without DXVK or the project bridge configured.
-The trace helper does not install or modify the Player. It removes bridge
-and DXVK environment variables for the run, captures Wine loader and
-exception records, and writes a compact summary plus a redacted local log.
-Review diagnostic data before sharing it.
+Use an initialized prefix without DXVK or the project bridge configured.
+The command does not install or modify Roblox binaries. It captures Wine
+module, loader, process and exception diagnostics, and writes redacted local
+traces and a path-free comparison summary.
 
-To repeat the fresh-prefix installer comparison, use
-`tools/clean_baseline.py`. It requires Wine, wineserver, a process status
-helper and a new prefix path.
+The next task is to verify the Windows version contract and behavior of
+`FlsGetValue2`, then determine whether the Player depends on that lookup.
+If a relevant behavior is confirmed, the narrow candidate belongs in Wine's
+`kernelbase.dll` implementation and should have a focused ordinary PE test.
+No shim has been added to this project.

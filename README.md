@@ -7,12 +7,19 @@ operation without Android emulation or a virtual machine.
 **The Roblox Player does not currently start successfully.** A run with
 Wine, DXVK and the bridge, and a fresh Wine-only run, both exited with
 `0xC00000BB` (`STATUS_NOT_SUPPORTED`). The Player files had identical
-SHA-256 hashes. Process creation succeeded. A targeted Wine loader trace
-recorded the Player image and Windows runtime modules loading, then the
-process exited. It recorded no D3D11 or DXGI load and no Wine `err:` lines.
-One `NtRaiseHardError` stub notice appeared near exit, but its connection to
-the status is unknown. The bridge recorded no Player calls. No login or
-gameplay has been verified.
+SHA-256 hashes. Process creation succeeded. A targeted Wine trace shows the
+Player image and core runtime modules loading, then the process exits. No
+D3D11 or DXGI load or Wine `err:` record was observed. A minimal ordinary x64
+PE in the same Wine prefix reached its entry point and returned a known
+status. A separate probe reproduces a missing `kernelbase.dll` export lookup
+for `FlsGetValue2`, which also appears in the Player trace. The Windows SDK
+declares this export for Windows 10 targets, but its runtime availability and
+the Player's dependency remain unknown. Standard FLS allocation, set, get
+and free operations pass in that probe. This is a concrete compatibility
+difference, but no evidence links it to the Player exit. The nearby
+`NtRaiseHardError` stub
+notice also has no established connection. No login or gameplay has been
+verified.
 
 ## Architecture
 
@@ -58,12 +65,14 @@ make test
 ```
 
 For Windows x64 test binaries, also install Clang and lld-link. Wine is
-required to run the Windows integration tests.
+required to run the Windows integration tests. The startup comparison helper
+also needs Wine development headers and import libraries.
 
 ```sh
 make windows-tests bridge-v2
 make integration-test
 make integration-v2
+make startup-probe-test
 ```
 
 Set `WINE` to a Wine executable path if it is not on PATH. The integration
@@ -118,18 +127,31 @@ python3 tools/player_trace.py \
   --output /tmp/roblox-player-trace
 ```
 
-The trace tool clears bridge and DXVK environment variables. Use a prefix
-without DXVK installed or enabled. The output summary omits file paths and
-the local Wine log is redacted. Review any diagnostic output before sharing.
-The active investigation is tracked in [issue #1](https://github.com/skibibibibibibibibiibibibibibiib/roblox-linux-runtime/issues/1).
+Build the independent PE probes and process status helper with
+`make startup-probes`, then compare them with the Player using an initialized
+prefix that has no DXVK or bridge configured:
+
+```sh
+python3 tools/compare_player_probe.py \
+  --wine /path/to/wine \
+  --prefix /path/to/clean-prefix \
+  --player /path/to/RobloxPlayerBeta.exe \
+  --output /tmp/roblox-startup-comparison
+```
+
+The trace tool clears bridge and DXVK environment variables. The output
+summary omits file paths and local Wine logs are redacted. Review diagnostics
+before sharing. The active investigation is tracked in
+[issue #1](https://github.com/skibibibibibibibibiibibibibibiib/roblox-linux-runtime/issues/1).
 
 ## Development
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [roadmap](ROADMAP.md).
-Development is ongoing. The next Player-specific step is to identify an
-independently reproducible, documented Windows capability failure before
-implementing a fix. The project does not modify Roblox binaries or bypass
-or interfere with Hyperion or other protections.
+Development is ongoing. The next Player-specific step is to determine
+whether the independently reproduced missing `FlsGetValue2` export is
+required by this Player build. The project will only propose a Wine-owned
+compatibility change after verifying its Windows behavior. Roblox binaries
+and protections remain unchanged.
 
 ## AI development transparency
 

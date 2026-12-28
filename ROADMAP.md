@@ -12,15 +12,16 @@ This is a working plan. Update it when tests establish new results.
 
 ## Next
 
-1. Track this work in [issue #1](https://github.com/skibibibibibibibibiibibibibibiib/roblox-linux-runtime/issues/1). Review the early loader trace
-   and determine whether any documented
-   Windows capability failure can be reproduced with an ordinary minimal
-   executable. The `NtRaiseHardError` stub notice is a lead only.
-2. If a specific behavior is reproduced, identify whether Wine or this
-   project owns it. Add a focused Windows integration test before changing
-   the runtime.
-3. Repeat unmodified Player startup only when evidence supports a relevant
-   change. Record the result and respect application protection boundaries.
+1. Track the work in [issue #1](https://github.com/skibibibibibibibibiibibibibibiib/roblox-linux-runtime/issues/1).
+   Confirm runtime availability and behavior of the missing `FlsGetValue2`
+   export. The Windows SDK declares it for Windows 10 targets. The standalone
+   probe shows it is absent in Wine 11.23 while ordinary FLS operations succeed.
+2. Determine whether the Player relies on that lookup or treats it as an
+   optional optimization. Its presence in the trace does not establish a
+   connection to the exit status.
+3. If a Windows reference confirms a specific compatibility gap, propose a
+   focused Wine `kernelbase.dll` export and test. Rerun Player startup only
+   when a relevant change is supported by evidence.
 
 ## Later, when justified
 

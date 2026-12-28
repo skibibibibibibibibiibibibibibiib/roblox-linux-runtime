@@ -15,9 +15,11 @@ does not replace Wine's kernel32 or automatically intercept application calls.
 | Files and directories | Win32 file APIs | Wine | No project-specific integration test yet |
 | Processes | Process creation | Wine | No project-specific integration test yet |
 | Environment | Environment APIs | Wine | Used internally to configure bridge |
+| Thread/FLS | FlsGetValue2 export lookup | Missing in Wine 11.23 | Player trace and standalone lookup probe; ordinary FlsAlloc/Set/Get/Free pass |
 | Memory | VirtualAlloc, VirtualFree | Wine | No project-specific integration test yet |
 | Graphics, audio, input | Wine facilities | Delegated | No project-specific tests yet |
-| Roblox Player | Gameplay | Untested | No Player binaries used |
+| Roblox Player | Startup | Fails | Unmodified Player exits with STATUS_NOT_SUPPORTED before observed graphics initialization |
+| Roblox Player | Login and gameplay | Untested | No successful Player startup |
 
 Partial means only the tested subset is implemented. Named events and custom
 event attributes are rejected. The bridge only accepts its own event handles.

@@ -17,7 +17,7 @@ jobs:
       - name: Native tests
         run: make test
       - name: Build Windows x64 tests and bridges
-        run: make windows-tests bridge bridge-v2
+        run: make windows-tests bridge bridge-v2 build/windows-startup-probe.exe build/windows-fls-probe.exe
   wine-integration:
     runs-on: ubuntu-24.04
     steps:
@@ -25,4 +25,4 @@ jobs:
       - name: Install Wine and build dependencies
         run: sudo apt-get update && sudo apt-get install -y g++ make python3 clang lld wine wine64 xvfb xauth
       - name: Windows integration tests
-        run: xvfb-run -a make integration-test integration-v2
+        run: xvfb-run -a make startup-probe-test integration-test integration-v2
