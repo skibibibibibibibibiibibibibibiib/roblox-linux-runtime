@@ -86,15 +86,16 @@ allowlisted API inside the WinSta wrapper. After the wrapper, it observed one
 cannot be attributed from the relay record. The Player attach still has no
 return or wrapper end.
 
-The post-WinSta allowlist currently covers module resolution, memory
-protection, FLS, heap/virtual memory, locale/text and synchronization. It
-does not cover file, registry, environment, process-identity, module-load or
-network APIs, and it cannot observe direct user-mode code that does not cross
-one of the selected exports. Security-related APIs and system-module data
-remain excluded. The trace therefore narrows the ordinary API sequence but
-does not establish that the remaining attach has no other activity. No
-independent API failure or relevant Wine compatibility defect was exposed,
-so no fix was added.
+The earlier post-WinSta allowlist covered module resolution, memory
+protection, FLS, heap/virtual memory, locale/text and synchronization. A
+filesystem metadata profile added file-open and metadata exports, and a later
+registry metadata profile added registry key open/create, query-metadata and
+close exports. These profiles cannot observe direct user-mode code that does
+not cross a selected export. Security-related APIs and system-module data
+remain excluded. The traces narrow the ordinary API sequence but do not
+establish that the remaining attach has no other activity. No independent
+API failure or relevant Wine compatibility defect was exposed, so no fix was
+added.
 
 The seven target-thread records after the WinSta wrapper are now classified:
 one `LdrAddRefDll` Wine module-channel event, the `HeapFree` call and return,
@@ -112,6 +113,49 @@ after WinSta. The Player still exited with `0xC00000BB` and the executable
 hash stayed unchanged. The trace collector now pipes Wine output and writes
 only sanitized markers, API names and safe result classes; file paths,
 arguments, pointers and module inventories are not written to the log.
+
+## Registry metadata trace
+
+Two strict `registry-metadata` RelayInclude traces ran in separate fresh
+copy-on-write clones of the same installed-player prefix. The unchanged
+Player hash matched the clean source in both runs, and both exits remained
+`0xC00000BB`. Each run produced the same target-thread sequence before the
+WinSta callback: two `RegOpenKeyExW` calls (one `status-success`, one
+`status-0x00000002`) followed by one successful `RegCloseKey`. No allowlisted
+registry API was observed inside or after the WinSta callback. That absence
+only describes this RelayInclude profile; direct native calls and APIs outside
+the allowlist remain unobserved.
+
+In both runs the sanitizer aggregated 1,362 unclassified target-thread log
+records before WinSta, 2 inside its callback, and 0 after. These are counts of
+omitted Wine records, not API calls. No Relay record outside the selected
+allowlist reached the pipe because Wine filters those records through
+`RelayInclude`; this does not prove that unselected APIs or direct native
+calls did not occur.
+
+Microsoft documents `RegOpenKeyExW` as returning a nonzero Win32 error when
+opening fails and gives `ERROR_FILE_NOT_FOUND` as the ordinary “key not found”
+case ([RegOpenKeyExW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regopenkeyexw)).
+`0x2` is `ERROR_FILE_NOT_FOUND` in Microsoft's system error table
+([system error codes](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--0-499-)).
+The sanitized trace does not retain the key path, so it cannot establish
+whether the Player expected that key to exist.
+
+Two ordinary Windows x64 probes validate the selected APIs under Wine 11.23.
+The first opens and creates an existing benign `HKCU` key, calls
+`RegQueryInfoKeyW` without requesting metadata output, and closes the handles;
+it also verifies that opening a deliberately absent key returns `0x2`. The
+second performs open, metadata-query, close and missing-key checks inside a
+test DLL's `DLL_PROCESS_ATTACH`. Both reach their success sentinels. This
+confirms the trace allowlist and expected Wine behavior, but it does not
+reproduce a compatibility defect or explain the Player's termination.
+
+The new collector option `--relay-profile registry-metadata` applies a
+second allowlist before writing logs. Calls outside the selected profile are
+reduced to per-attach-phase counts; raw names, registry paths, values,
+arguments and pointers are omitted. The ordinary DLL-attach probe verifies
+that the selected registry names and normalized return statuses survive this
+sanitization.
 
 `tools/summarize_syscalls.py` extracts the allowlisted call sequence from the
 sanitized trace. It automatically selected the thread that queried class
@@ -139,9 +183,12 @@ The command does not install or modify Roblox binaries. It captures Wine
 module, loader, process and exception diagnostics, and writes redacted local
 traces and a path-free comparison summary.
 
-The next task is to narrow the remaining ordinary user-mode activity without
-expanding into security-sensitive diagnostics. Any concrete candidate must
-be reproduced by an ordinary Windows PE and compared with reliable Windows
-behavior before a Wine fix is considered. The observed module-information
+The registry result does not account for the still-active Player DLL attach.
+The next diagnostic should stop expanding API categories and try sampled
+user-mode execution/call-chain evidence around the attach boundary. The
+current checkout has neither `perf` nor `bpftrace`, so a sampling method still
+needs a small feasibility test before it is adopted. Any concrete candidate
+must be reproduced by an ordinary Windows PE and compared with reliable
+Windows behavior before a Wine fix is considered. The observed module-information
 payload is outside this investigation and will not be changed. No shim has
 been added to this project.

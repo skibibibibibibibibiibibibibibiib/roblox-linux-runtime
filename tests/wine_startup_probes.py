@@ -42,6 +42,20 @@ with tempfile.TemporaryDirectory(prefix="cr-startup-probes-") as directory:
     attach_observation = (
         "missing (0x51B7 sentinel)" if attach.returncode == (0x51B7 & 0xff)
         else "present (0x51B8 sentinel)")
+    registry = subprocess.run(
+        [wine, str(root / "build/windows-registry-metadata-probe.exe")],
+        cwd=root / "build", env=env, timeout=120)
+    if registry.returncode != (0x51B0 & 0xff):
+        raise SystemExit(
+            "Registry metadata PE failed; expected the success sentinel "
+            f"but observed Unix status {registry.returncode}")
+    registry_attach = subprocess.run(
+        [wine, str(root / "build/windows-registry-metadata-attach.exe")],
+        cwd=root / "build", env=env, timeout=120)
+    if registry_attach.returncode != (0x51B2 & 0xff):
+        raise SystemExit(
+            "Registry DLL-attach probe failed; expected the success sentinel "
+            f"but observed Unix status {registry_attach.returncode}")
     harderror = subprocess.run(
         [wine, str(root / "build/windows-harderror-probe.exe")],
         cwd=root / "build", env=env, timeout=120,
@@ -58,5 +72,7 @@ with tempfile.TemporaryDirectory(prefix="cr-startup-probes-") as directory:
             f"got 0x{status.group(1).lower()}")
     print(f"PASS: ordinary PE entry point ran; FlsGetValue2 export {export}; "
           f"last error {last_error}; ordinary FLS operations passed; "
-          f"DLL-attach lookup completed with export {attach_observation}")
+          f"DLL-attach lookup completed with export {attach_observation}; "
+          "registry key open/create/metadata/close and missing-key status probes passed "
+          "without reading values")
     print(f"NtRaiseHardError returned 0x{status.group(1).lower()}")

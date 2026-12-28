@@ -15,31 +15,33 @@ This is a working plan. Update it when tests establish new results.
   and confirms the nested `winsta.dll` callback returned success while the
   outer Player attach did not return. It parses both Wine relay call formats,
   classifies loader/SEH/stub records, and summarizes memory/runtime and
-  filesystem-metadata allowlists without retaining arguments or pointers.
+  filesystem/registry metadata allowlists without retaining arguments or
+  pointers. The registry status trace is independently calibrated with
+  ordinary x64 PEs, including a DLL-attach probe.
 
 ## Next
 
 1. Track the work in [issue #1](https://github.com/skibibibibibibibibiibibibibibiib/roblox-linux-runtime/issues/1).
-   Preserve the baseline Player status while identifying ordinary user-mode
-   calls inside the still-active `RobloxPlayerBeta.dll` attach after the
-   successful nested WinSta callback. The `memory`, `runtime` and
-   `filesystem-metadata` allowlist runs preserved `0xC00000BB`. The selected
-   file APIs did not appear in the attach interval. The only post-WinSta
-   allowlisted API remains `HeapFree`, returning `TRUE`, with caller unknown.
-   Next, trace only registry key open/close APIs and do not read value data.
-   Keep environment, process-identity, module-load and network APIs outside
-   scope until evidence justifies them; do not inspect security or
-   system-module information.
-2. For any concrete candidate failure, build a standalone Windows PE under
-   Wine 11.23 and compare its behavior with reliable Windows documentation or
-   an independent Windows test. The observed `HeapFree` result is `TRUE`; no
-   other new compatibility discrepancy was established. The missing
-   `FlsGetValue2` lookup and Wine's `NtRaiseHardError` stub remain separately
-   observed but unlinked to the Player's decision. The default probe suite
-   does not issue a system-module information query.
-3. If a concrete, relevant API difference is established, implement only a
-   narrow Wine-compatible fix with an ordinary PE regression test. Retest the
-   unchanged Player only when evidence supports the change.
+   Stop adding API categories unless new evidence selects one. The registry
+   profile preserved `0xC00000BB` in two fresh-prefix Player runs and observed
+   only two `RegOpenKeyExW` calls and one `RegCloseKey` before WinSta. The
+   `0x2` result matches the documented missing-key behavior and passed an
+   ordinary PE reproduction under Wine 11.23. No selected registry call
+   appeared inside or after WinSta. The incomplete Player attach remains
+   unexplained.
+2. Evaluate a bounded, minimally perturbing way to sample ordinary user-mode
+   execution at Wine API boundaries without recording instruction pointers,
+   arguments, module inventories or protected code. Start with a feasibility
+   test that can confirm whether sampling changes the baseline exit. The
+   current development checkout has neither `perf` nor `bpftrace`; no sampling
+   result is claimed yet. If a safe sampling scope cannot be established,
+   keep the boundary unresolved rather than instrumenting arbitrary Player or
+   anti-cheat code.
+3. For any concrete ordinary API failure, build an independent Windows x64 PE
+   under Wine 11.23 and compare it with reliable Windows documentation or a
+   Windows reference test. Only a relevant demonstrated mismatch justifies a
+   narrow Wine-compatible fix and regression test. The FLS missing-export
+   lookup and Wine hard-error stub remain unlinked to the Player's decision.
 
 The architecture and licensing review of TuxBlox, Quadra and Rosemary is
 recorded in [upstream project review](docs/upstream-project-review.md). No

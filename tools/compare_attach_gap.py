@@ -30,6 +30,9 @@ RELAY_EXPORT_RE = re.compile(
 RELAY_LIST_METADATA_RE = re.compile(
     r'^([0-9a-f]{4}):trace:relay:load_list\b', re.IGNORECASE)
 RELAY_RETURN_VALUE_RE = re.compile(r'\bretval=([0-9a-fA-F]+)\b', re.IGNORECASE)
+OMITTED_SUMMARY_RE = re.compile(
+    r":record:omitted-summary phase=(outer_attach_before_winsta|inside_winsta_attach|"
+    r"outer_attach_after_winsta) relay=(\d+) other=(\d+)$", re.IGNORECASE)
 PROFILE_CATEGORIES = {
     "historical": {
         "module-resolution": ("GetProcAddress",),
@@ -74,10 +77,18 @@ PROFILE_CATEGORIES["filesystem-metadata"] = {
         "GetFileInformationByHandle", "GetFileInformationByHandleEx", "GetFileSizeEx",
     ),
 }
+PROFILE_CATEGORIES["registry-metadata"] = {
+    "registry-metadata": (
+        "RegOpenKeyW", "RegOpenKeyExW", "RegCreateKeyW", "RegCreateKeyExW",
+        "RegQueryInfoKeyW", "RegCloseKey",
+    ),
+}
 SAFE_RESULT_EXPORTS = {
     "HeapFree", "CreateFileW", "GetFileAttributesW", "GetFileAttributesExW",
     "FindFirstFileW", "FindFirstFileExW", "FindNextFileW", "FindClose",
     "GetFileInformationByHandle", "GetFileInformationByHandleEx", "GetFileSizeEx",
+    "RegOpenKeyW", "RegOpenKeyExW", "RegCreateKeyW", "RegCreateKeyExW",
+    "RegQueryInfoKeyW", "RegCloseKey",
 }
 BOOL_RESULT_EXPORTS = {
     "HeapFree", "GetFileAttributesExW", "FindNextFileW", "FindClose",
@@ -85,9 +96,13 @@ BOOL_RESULT_EXPORTS = {
 }
 HANDLE_RESULT_EXPORTS = {"CreateFileW", "FindFirstFileW", "FindFirstFileExW"}
 ATTRIBUTE_RESULT_EXPORTS = {"GetFileAttributesW"}
+STATUS_RESULT_EXPORTS = {
+    "RegOpenKeyW", "RegOpenKeyExW", "RegCreateKeyW", "RegCreateKeyExW",
+    "RegQueryInfoKeyW", "RegCloseKey",
+}
 NOT_IN_SCOPE = (
     "module names and LoadLibrary calls",
-    "environment, registry and process identity APIs",
+    "environment and process-identity APIs",
     "network, authentication, cryptography and debug/security APIs",
     "system-module information and protected decisions",
 )
@@ -106,8 +121,11 @@ def render_relay_include(profile):
     exports = profile_exports(profile)
     entries = []
     for export in exports:
-        modules = ("ntdll",) if export == "NtProtectVirtualMemory" else (
-            "kernel32", "kernelbase")
+        modules = (
+            ("ntdll",) if export == "NtProtectVirtualMemory" else
+            ("advapi32",) if export in STATUS_RESULT_EXPORTS else
+            ("kernel32", "kernelbase")
+        )
         entries.extend(f"{module}.{export}" for module in modules)
     return ";".join(entries)
 
@@ -144,7 +162,8 @@ def _safe_result_label(api, line):
     """Read only a normalized result class or reduce a legacy scalar safely."""
     label = re.search(
         r'\bresult=(true|false|other|unreported|handle-present|invalid-handle|'
-        r'attributes-present|attributes-unavailable|omitted)\b', line, re.IGNORECASE)
+        r'attributes-present|attributes-unavailable|status-success|'
+        r'status-0x[0-9a-f]{8}|omitted)\b', line, re.IGNORECASE)
     if label:
         return label.group(1).lower()
     match = RELAY_RETURN_VALUE_RE.search(line)
@@ -162,6 +181,9 @@ def _safe_result_label(api, line):
     if api in ATTRIBUTE_RESULT_EXPORTS:
         invalid_values = (0xffffffff, 0xffffffffffffffff)
         return "attributes-unavailable" if value in invalid_values else "attributes-present"
+    if api in STATUS_RESULT_EXPORTS:
+        value &= 0xffffffff
+        return "status-success" if value == 0 else f"status-0x{value:08x}"
     return "omitted"
 
 
@@ -183,10 +205,14 @@ def _record_class(line):
 
 def _not_in_scope(profile):
     categories = list(NOT_IN_SCOPE)
-    if profile != "filesystem-metadata":
-        categories.insert(1, "file and directory APIs")
-    else:
+    if profile == "filesystem-metadata":
         categories.insert(1, "file contents and read/write APIs")
+    else:
+        categories.insert(1, "file and directory APIs")
+    if profile == "registry-metadata":
+        categories.insert(2, "registry values and security/access-control APIs")
+    else:
+        categories.insert(2, "registry APIs")
     return categories
 
 
@@ -219,7 +245,8 @@ def summarize_trace(text, profile="historical"):
     player_attach_end = any(module == "robloxplayerbeta" and phase == "END"
                             for _, module, phase in attach_markers)
     thread_tail = [line for line in lines[winsta_end + 1:]
-                   if (match := THREAD_RE.match(line)) and match.group(1).lower() == thread]
+                   if (match := THREAD_RE.match(line)) and match.group(1).lower() == thread
+                   and not OMITTED_SUMMARY_RE.search(line)]
     exports = profile_exports(profile)
     phases = {
         "outer_attach_before_winsta": {},
@@ -237,6 +264,18 @@ def summarize_trace(text, profile="historical"):
         "outer_attach_after_winsta": {},
     }
     other_records = {}
+    omitted_records = {
+        phase: {"relay_records": 0, "other_target_thread_records": 0}
+        for phase in ("outer_attach_before_winsta", "inside_winsta_attach",
+                      "outer_attach_after_winsta")
+    }
+    for line in lines:
+        record_thread = THREAD_RE.match(line)
+        omitted = OMITTED_SUMMARY_RE.search(line)
+        if record_thread and record_thread.group(1).lower() == thread and omitted:
+            omitted_records[omitted.group(1).lower()]["relay_records"] += int(omitted.group(2))
+            omitted_records[omitted.group(1).lower()]["other_target_thread_records"] += int(
+                omitted.group(3))
     for index, line in enumerate(lines[player_start:winsta_end + 1], start=player_start):
         metadata = RELAY_LIST_METADATA_RE.match(line)
         if metadata and metadata.group(1).lower() == thread:
@@ -296,6 +335,7 @@ def summarize_trace(text, profile="historical"):
         "ordinary_relay_events_by_attach_phase": phases,
         "safe_results_by_attach_phase": safe_results,
         "other_target_thread_record_classes_after_winsta": other_records,
+        "sanitizer_omission_counts_by_attach_phase": omitted_records,
         "relay_filter_metadata_records_by_attach_phase": filter_metadata,
         "observed_ordinary_exports_after_winsta_end": observed_after,
         "observed_exports_by_category": observed_by_category,

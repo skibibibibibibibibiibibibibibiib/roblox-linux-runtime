@@ -101,6 +101,34 @@ for allowed in ("kernelbase.CreateFileW", "kernel32.GetFileAttributesW",
 for forbidden in ("ReadFile", "WriteFile", "RegQueryValueExW", "NtQuerySystemInformation"):
     assert forbidden not in filesystem_include
 
+registry_trace = trace.replace(
+    "0024:trace:seh:",
+    "0024:Call advapi32.RegOpenKeyExW(80000001,secret-key-path,00000000,00020019,11111111)\n"
+    "0024:Ret advapi32.RegOpenKeyExW() retval=00000000\n"
+    "0024:Call advapi32.RegQueryInfoKeyW(11111111,22222222,33333333)\n"
+    "0024:Ret advapi32.RegQueryInfoKeyW() retval=00000005\n"
+    "0024:Call advapi32.RegCloseKey(11111111)\n"
+    "0024:Ret advapi32.RegCloseKey() retval=00000000\n"
+    "0024:trace:seh:",
+)
+registry_detail = module.summarize_trace(registry_trace, "registry-metadata")
+assert registry_detail["observed_exports_by_category"]["registry-metadata"] == [
+    "RegOpenKeyExW", "RegQueryInfoKeyW", "RegCloseKey"]
+assert registry_detail["safe_results_by_attach_phase"]["outer_attach_after_winsta"] == {
+    "RegOpenKeyExW": {"status-success": 1},
+    "RegQueryInfoKeyW": {"status-0x00000005": 1},
+    "RegCloseKey": {"status-success": 1},
+}
+assert "registry values and security/access-control APIs" in \
+    registry_detail["not_in_scope_categories"]
+registry_include = module.render_relay_include("registry-metadata")
+for allowed in ("advapi32.RegOpenKeyExW", "advapi32.RegCreateKeyExW",
+                "advapi32.RegQueryInfoKeyW", "advapi32.RegCloseKey"):
+    assert allowed in registry_include
+for forbidden in ("RegQueryValueExW", "RegGetKeySecurity", "RegSetValueExW",
+                  "RegDeleteKeyW", "NtOpenKey", "GetFileAttributesW"):
+    assert forbidden not in registry_include
+
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
     baseline = root / "baseline.json"

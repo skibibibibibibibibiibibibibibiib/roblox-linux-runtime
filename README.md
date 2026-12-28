@@ -20,9 +20,16 @@ traces show one `HeapFree` call and return after the WinSta wrapper, with a
 `TRUE` result; its caller is unknown. No other allowlisted calls appear in
 that interval. A filesystem metadata/open profile also preserved the exit
 and saw no selected file API in the attach interval. The trace still omits
-registry, environment, process-identity and network categories, along with
-file reads/writes. It does not rule out other unobserved user-mode activity.
-The reason for termination remains unknown.
+environment, process-identity and network categories, along with file
+reads/writes and registry value/security APIs. Two fresh-prefix registry
+metadata runs each saw two `RegOpenKeyExW` calls before WinSta (one success,
+one `0x00000002`), one successful `RegCloseKey`, and no allowlisted registry
+call after WinSta. An ordinary Windows PE reproduced the documented missing
+key status and successfully exercised open, create, metadata-query and close
+calls without reading values. The Player's registry paths are intentionally
+not captured, so the status cannot be tied to a specific key. These results do
+not rule out other unobserved user-mode activity. The reason for termination
+remains unknown.
 
 An independent ordinary PE reproduces the missing `kernelbase.dll`
 `FlsGetValue2` lookup; normal FLS operations and a separate DLL attach pass
@@ -38,7 +45,9 @@ attach call/return markers and parses both Wine relay call formats. It
 compares saved diagnostic exit statuses and emits API names and call counts
 without arguments or pointer values. The Player trace collector now pipes
 Wine output and writes only sanitized target-thread markers and safe result
-classes. Its synthetic regression tests run as part of `make test`.
+classes. A second allowlist in the collector drops Relay records outside the
+selected profile before writing the trace. Its synthetic regression tests
+run as part of `make test`.
 
 ## Architecture
 
@@ -168,11 +177,13 @@ written; saved records omit arguments, pointers and unneeded module names.
 The active investigation is tracked in
 [issue #1](https://github.com/skibibibibibibibibiibibibibibiib/roblox-linux-runtime/issues/1).
 
-Run the ordinary PE startup, FLS, hard-error and process-status checks with
-`make startup-probe-test` in an environment with Wine, Wine development
-headers/import libraries, Clang and LLD. The hard-error probe is intended for
-Wine diagnostics; do not run it on a Windows desktop. The default probe suite
-does not issue the system-module information query.
+Run the ordinary PE startup, FLS, hard-error, process-status and registry
+metadata checks with `make startup-probe-test` in an environment with Wine,
+Wine development headers/import libraries, Clang and LLD. The registry probes
+read no values and test both normal entry-point calls and a DLL attach. The
+hard-error probe is intended for Wine diagnostics; do not run it on a Windows
+desktop. The default probe suite does not issue the system-module information
+query.
 
 ## Development
 
@@ -182,12 +193,15 @@ distinguished from its outer loader marker, and the Player DLL's attach still
 has no return. Expanded status-preserving relay filters show one post-WinSta
 `HeapFree` pair, but do not identify its caller. A file metadata/open filter
 found no selected filesystem API calls before, inside or after the WinSta
-wrapper. Registry, environment, process-identity and network calls remain
-unobserved; file reads and writes were excluded. Security-related activity
-and system-module data remain out of scope. No independently reproduced
-ordinary API incompatibility has been tied to the Player's exit. Next, check
-only registry key open/close APIs, without reading registry values, using a
-fresh prefix and the same status-preserving trace procedure.
+wrapper. Two fresh-copy registry metadata traces found only ordinary key
+opens and a close before WinSta; the `0x2` result was reproduced by an
+ordinary PE and matches the documented missing-key outcome. Registry paths
+and values were not recorded. No independently reproduced ordinary API
+incompatibility is tied to the Player's exit. More API allowlists are not the
+next step: the remaining attach gap needs sampled user-mode execution evidence
+or an equivalent low-perturbation call-chain method. This checkout has no
+`perf` or `bpftrace` executable, so that route has not yet been validated
+here. Security-related activity and system-module data remain out of scope.
 
 ## AI development transparency
 

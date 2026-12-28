@@ -23,9 +23,15 @@ allowlisted export appears after the WinSta wrapper: `HeapFree`, returning
 `TRUE`. Its caller is not identifiable from these traces. A separate
 filesystem-metadata profile selected file open, attribute, enumeration and
 handle-metadata APIs, but none appeared in the attach interval. File
-read/write, registry, environment, process-identity, module-load and network
-categories remain unobserved, while security-related diagnostics remain
-excluded. No concrete ordinary API defect was established.
+read/write APIs, environment, process-identity, module-load and network
+categories remain unobserved. Two fresh-prefix registry-metadata runs each
+observed two `RegOpenKeyExW` calls and one `RegCloseKey` before the WinSta
+callback, with statuses success, `0x2`, and success. No selected registry API
+appeared inside or after the callback. An ordinary PE under Wine 11.23
+reproduced the documented missing-key status and passed open/create,
+metadata-query and close operations; no compatibility defect was found.
+Registry values, key paths, access-control data and security-related
+diagnostics remain excluded.
 
 ## Remaining integration work
 

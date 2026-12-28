@@ -13,6 +13,7 @@ does not replace Wine's kernel32 or automatically intercept application calls.
 | System time | GetSystemTimeAsFileTime | Partial | Linux clock, interval and benchmark tested |
 | Threads | CreateThread, WaitForMultipleObjects | Wine | Used by PE tests for coordination |
 | Files and directories | Win32 file APIs | Wine | No project-specific integration test yet |
+| Registry metadata | RegOpenKeyW/ExW, RegCreateKeyW/ExW, RegQueryInfoKeyW, RegCloseKey | Wine | Ordinary PE tests existing-key open/create, metadata query and close; missing-key status `0x2` matches documented behavior; values are not read |
 | Processes | Process creation | Wine | No project-specific integration test yet |
 | Environment | Environment APIs | Wine | Used internally to configure bridge |
 | DLL process attach | PE DLL initialization | Wine | Direct same-thread `MODULE_InitDLL` trace pairs `winsta.dll` return `1`; outer Player attach has no return |
@@ -21,10 +22,10 @@ does not replace Wine's kernel32 or automatically intercept application calls.
 | System information | NtQuerySystemInformation class 0x4d | Historical status-only observation | Earlier trace recorded `STATUS_SUCCESS`; returned data was not read and is outside the active probe suite |
 | Process termination | NtTerminateProcess | Wine | Player explicitly supplies `STATUS_NOT_SUPPORTED`; ordinary child reproduces full status propagation |
 | Diagnostics | Wine syscall summary | Implemented | Tested parser selects class `0x4d` thread and omits syscall pointer arguments |
-| Diagnostics | Attach-gap reduction | Implemented | Parses both Wine relay Call/Ret formats, classifies loader/SEH/stub records, and writes sanitized result classes; memory, runtime and filesystem-metadata profiles preserve Player status |
+| Diagnostics | Attach-gap reduction | Implemented | Parses both Wine relay Call/Ret formats, classifies loader/SEH/stub records, applies a second per-profile allowlist before writing, and emits sanitized result classes; memory, runtime, filesystem and registry metadata profiles preserve Player status |
 | Memory | VirtualAlloc, VirtualFree | Wine | No project-specific integration test yet |
 | Graphics, audio, input | Wine facilities | Delegated | No project-specific tests yet |
-| Roblox Player | Startup | Fails | Baseline, memory, runtime and filesystem-metadata runs exit STATUS_NOT_SUPPORTED; no selected file API observed, HeapFree returned TRUE; no Player attach return or graphics load |
+| Roblox Player | Startup | Fails | Baseline, memory, runtime, filesystem and registry-metadata runs exit STATUS_NOT_SUPPORTED; registry opens occur before WinSta (one success, one expected missing-key status); no allowlisted registry call after WinSta; no Player attach return or graphics load |
 | Roblox Player | Login and gameplay | Untested | No successful Player startup |
 
 Partial means only the tested subset is implemented. Named events and custom

@@ -239,12 +239,12 @@ specifically.
 
 These are API-name/call-count observations, not proof that the calls were
 made by the Player module. The filtered records do not expose arguments or
-most return values. Categories still outside the allowlist include file,
-registry, environment, process identity, module-name/load operations, and
-network APIs. Security/debug/cryptography calls and system-module data remain
-out of scope. Direct user-mode code that does not cross an allowlisted Wine
-export is also invisible. Therefore the trace narrows, but does not close,
-the attach gap.
+most return values. At this stage the profile did not include file, registry,
+environment, process-identity, module-name/load or network APIs. Later file
+and registry metadata profiles are described below. Security/debug/cryptography
+calls and system-module data remain out of scope. Direct user-mode code that
+does not cross an allowlisted Wine export is also invisible. Therefore the
+trace narrows, but does not close, the attach gap.
 
 No concrete compatibility defect was found in the expanded interval. The
 only retained post-WinSta result is `HeapFree=TRUE`, which does not establish
@@ -273,6 +273,53 @@ filesystem compatibility failure, so an independent filesystem PE
 reproduction or Wine fix was not warranted. The profile covers only the
 listed Win32 exports; it does not prove that no direct native file syscall or
 unselected filesystem API occurred.
+
+### Registry metadata profile
+
+Two strict registry metadata runs used separate fresh copy-on-write clones
+from the same clean prefix. Both preserved the unchanged Player's
+`0xC00000BB` exit and the same executable hash. Each run recorded two
+`RegOpenKeyExW` calls before WinSta (one success and one return status
+`0x00000002`) followed by one successful `RegCloseKey`. No allowlisted
+registry API was recorded inside or after the WinSta callback. The result
+sequence matched across runs; no registry call was attributed to the
+incomplete Player attach.
+
+The strict sanitizer also counted 1,362 unclassified target-thread log
+records before WinSta, 2 inside its callback, and 0 after it in each run.
+Those are counts of omitted Wine records, not API calls. No Relay record
+outside the selected allowlist reached the pipe in these runs; because
+`RelayInclude` filters those records by design, this does not prove that no
+unselected API or direct native call occurred. The counts expose diagnostic
+noise without adding its payloads to the saved logs.
+
+Microsoft's `RegOpenKeyExW` documentation shows `ERROR_FILE_NOT_FOUND` as the
+normal missing-key case and says `RegOpenKeyEx` does not create an absent key
+([API reference](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regopenkeyexw)).
+Microsoft's error table defines `ERROR_FILE_NOT_FOUND` as `2`
+([system error codes](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--0-499-)).
+The saved Player trace omits the registry key path, so the exact key and
+whether the caller expected it to exist are unknown. This status is not
+evidence of a Wine defect by itself.
+
+`make startup-probe-test` now runs two ordinary x64 PEs. The direct probe
+opens and creates an existing benign Wine key, queries key metadata with all
+metadata output pointers null, closes each handle, and verifies that a
+deliberately absent key returns `0x2`. The second PE imports a test DLL that
+performs open, metadata-query, close and missing-key checks during
+`DLL_PROCESS_ATTACH`. Both reached their expected success sentinels under
+Wine 11.23. A separate sanitized RelayInclude trace of that DLL attach
+retained only `RegOpenKeyExW`, `RegQueryInfoKeyW`, `RegCloseKey`, and their
+normalized status results; it discarded the key names, arguments and pointers.
+This verifies the selected trace path and expected Wine behavior, not a
+Player compatibility defect.
+
+The collector now takes `--relay-profile registry-metadata` and applies the
+same export allowlist after Wine output reaches the pipe. Relay records for
+other APIs are omitted before any trace file is written. Other omitted
+target-thread records are represented only by counts grouped around the
+WinSta attach boundary. A missing allowlisted record still does not prove
+that the corresponding API or a direct native call did not occur.
 
 The final repeat used only `+relay,+module`, without `+loaddll`; the target
 thread was identified from the Player attach marker. This avoided collecting
@@ -442,10 +489,10 @@ names; the trace helper writes local redacted logs, and the reducer writes a
 pointer-free summary:
 
 ```sh
-profile=filesystem-metadata  # run memory and runtime first
+profile=registry-metadata
 prefix_copy="/tmp/roblox-${profile}-prefix"
 trace_output="/tmp/roblox-${profile}-trace"
-cp -a --reflink=auto /path/to/clean-prefix "$prefix_copy"
+cp -a --reflink=always /path/to/clean-prefix "$prefix_copy"
 relay_include=$(python3 tools/compare_attach_gap.py --show-relay-include "$profile")
 WINEPREFIX="$prefix_copy" /path/to/wine reg add 'HKCU\Software\Wine\Debug' \
   /v RelayInclude /t REG_SZ /d "$relay_include" /f
@@ -454,7 +501,9 @@ python3 tools/player_trace.py \
   --prefix "$prefix_copy" \
   --target /path/to/RobloxPlayerBeta.exe \
   --helper build/process-status.exe \
+  --relay-profile "$profile" \
   --wine-debug '+relay,+module' \
+  --expected-exit-code 0xc00000bb \
   --output "$trace_output"
 python3 tools/compare_attach_gap.py \
   --baseline-summary /path/to/light-player-summary.json \
@@ -463,8 +512,8 @@ python3 tools/compare_attach_gap.py \
   "$trace_output/wine-loader-seh.log"
 ```
 
-Run `memory`, then `runtime`, then `filesystem-metadata`, each with a fresh
-prefix clone. The comparison exits successfully as a report even when an
+Run each desired profile in a fresh copy-on-write prefix clone. The comparison
+exits successfully as a report even when an
 instrumented Player run changes status, so check `baseline_status_preserved`
 before using its call sequence as baseline evidence. Only the API names and
 safe result classes are retained in the reducer output.

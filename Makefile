@@ -232,9 +232,30 @@ $(BUILD)/windows-systeminfo-probe.obj: tests/windows_systeminfo_probe.c | $(BUIL
 $(BUILD)/windows-systeminfo-probe.exe: $(BUILD)/windows-systeminfo-probe.obj $(BUILD)/startup-kernel32.lib $(BUILD)/startup-ntdll.lib
 	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
 
+$(BUILD)/registry-metadata.lib: tests/registry_metadata.def | $(BUILD)
+	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@
+
+$(BUILD)/windows-registry-metadata-probe.obj: tests/windows_registry_metadata_probe.c | $(BUILD)
+	$(CLANG) --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -c $< -o $@
+
+$(BUILD)/windows-registry-metadata-probe.exe: $(BUILD)/windows-registry-metadata-probe.obj $(BUILD)/registry-metadata.lib $(BUILD)/startup-kernel32.lib
+	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
+
+$(BUILD)/windows-registry-metadata-attach-dll.obj: tests/windows_registry_metadata_attach_dll.c | $(BUILD)
+	$(CLANG) --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -c $< -o $@
+
+$(BUILD)/windows-registry-metadata-attach.dll: $(BUILD)/windows-registry-metadata-attach-dll.obj $(BUILD)/registry-metadata.lib tests/registry_metadata_attach.def
+	$(LLD_LINK) /dll /entry:DllMain /nodefaultlib /out:$@ /implib:$(BUILD)/registry-metadata-attach.lib /def:tests/registry_metadata_attach.def $(BUILD)/windows-registry-metadata-attach-dll.obj $(BUILD)/registry-metadata.lib
+
+$(BUILD)/windows-registry-metadata-attach-main.obj: tests/windows_registry_metadata_attach_main.c | $(BUILD)
+	$(CLANG) --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -c $< -o $@
+
+$(BUILD)/windows-registry-metadata-attach.exe: $(BUILD)/windows-registry-metadata-attach-main.obj $(BUILD)/windows-registry-metadata-attach.dll $(BUILD)/startup-kernel32.lib
+	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $(BUILD)/windows-registry-metadata-attach-main.obj $(BUILD)/registry-metadata-attach.lib $(BUILD)/startup-kernel32.lib
+
 .PHONY: startup-probes
-startup-probes: startup-probe $(BUILD)/windows-fls-probe.exe $(BUILD)/windows-fls-attach-probe.exe $(BUILD)/windows-harderror-probe.exe
+startup-probes: startup-probe $(BUILD)/windows-fls-probe.exe $(BUILD)/windows-fls-attach-probe.exe $(BUILD)/windows-harderror-probe.exe $(BUILD)/windows-registry-metadata-probe.exe $(BUILD)/windows-registry-metadata-attach.exe
 
 .PHONY: startup-probe-test
-startup-probe-test: process-status-test build/windows-startup-probe.exe build/windows-fls-probe.exe build/windows-fls-attach-probe.exe build/windows-harderror-probe.exe
+startup-probe-test: process-status-test build/windows-startup-probe.exe build/windows-fls-probe.exe build/windows-fls-attach-probe.exe build/windows-harderror-probe.exe build/windows-registry-metadata-probe.exe build/windows-registry-metadata-attach.exe
 	python3 tests/wine_startup_probes.py

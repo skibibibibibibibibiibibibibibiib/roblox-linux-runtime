@@ -5,7 +5,14 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import time
+
+try:
+    from compare_attach_gap import profile_exports
+except ImportError:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from compare_attach_gap import profile_exports
 
 
 RELAY_RECORD_RE = re.compile(
@@ -20,10 +27,11 @@ BOOL_RETURN_EXPORTS = {
 }
 HANDLE_RETURN_EXPORTS = {"createfilew", "findfirstfilew", "findfirstfileexw"}
 ATTRIBUTE_RETURN_EXPORTS = {"getfileattributesw"}
+STATUS_RETURN_EXPORTS = {
+    "regclosekey", "regcreatekeyw", "regcreatekeyexw", "regopenkeyw",
+    "regopenkeyexw", "regqueryinfokeyw",
+}
 TARGET_ATTACH_MODULES = {"robloxplayerbeta.dll", "winsta.dll"}
-PLAYER_ATTACH_START_RE = re.compile(
-    r'^([0-9a-f]{4}):trace:module:process_attach\s+'
-    r'\(L"RobloxPlayerBeta\.dll".*\)\s+- START$', re.IGNORECASE | re.MULTILINE)
 
 
 def redact(text, paths):
@@ -66,13 +74,31 @@ def _relay_result(export, line):
     if name in ATTRIBUTE_RETURN_EXPORTS:
         invalid_values = {0xffffffff, 0xffffffffffffffff}
         return "attributes-unavailable" if value in invalid_values else "attributes-present"
+    if name in STATUS_RETURN_EXPORTS:
+        value &= 0xffffffff
+        return "status-success" if value == 0 else f"status-0x{value:08x}"
     return "omitted"
 
 
-def sanitize_trace_log(raw, target_thread):
-    """Keep loader boundaries and API names while dropping arguments and inventories."""
+def attach_start_pattern(module_name):
+    return re.compile(
+        r'^([0-9a-f]{4}):trace:module:process_attach\s+'
+        r'\(L"' + re.escape(module_name) + r'".*\)\s+- START$',
+        re.IGNORECASE | re.MULTILINE,
+    )
+
+
+def sanitize_trace_log(raw, target_thread, relay_profile="historical"):
+    """Keep scoped attach events and allowlisted APIs; omit raw payloads and other exports."""
     safe_thread = "0001"
     output = []
+    allowlisted = {name.lower() for name in profile_exports(relay_profile)}
+    omitted = {
+        phase: {"relay": 0, "other": 0} for phase in (
+            "outer_attach_before_winsta", "inside_winsta_attach",
+            "outer_attach_after_winsta")
+    }
+    phase = "outer_attach_before_winsta"
     for line in raw.splitlines():
         if re.match(r'^windows_exit_code=0x[0-9a-fA-F]{8}$', line):
             output.append(line.lower())
@@ -84,6 +110,9 @@ def sanitize_trace_log(raw, target_thread):
         relay = RELAY_RECORD_RE.match(line)
         if relay:
             export = relay.group("export")
+            if export.rsplit(".", 1)[-1].lower() not in allowlisted:
+                omitted[phase]["relay"] += 1
+                continue
             if relay.group("kind").lower() == "call":
                 output.append(
                     f"{safe_thread}:trace:relay:Call {export}(<arguments omitted>)")
@@ -106,6 +135,10 @@ def sanitize_trace_log(raw, target_thread):
                     f'(L"{safe_name}",0) - {attach.group(2).upper()}')
             else:
                 output.append(f"{safe_thread}:record:loader-attach-omitted")
+            if module == "winsta.dll" and attach.group(2).upper() == "START":
+                phase = "inside_winsta_attach"
+            elif module == "winsta.dll" and attach.group(2).upper() == "END":
+                phase = "outer_attach_after_winsta"
             continue
         module_call = re.match(
             r'^[0-9a-f]{4}:trace:module:MODULE_InitDLL\s+'
@@ -140,7 +173,12 @@ def sanitize_trace_log(raw, target_thread):
         if re.match(r'^[0-9a-f]{4}:trace:module:LdrAddRefDll\b', line, re.IGNORECASE):
             output.append(f"{safe_thread}:trace:module:LdrAddRefDll <arguments omitted>")
             continue
-        output.append(f"{safe_thread}:record:payload-omitted")
+        omitted[phase]["other"] += 1
+    for phase_name, counts in omitted.items():
+        if any(counts.values()):
+            output.append(
+                f"{safe_thread}:record:omitted-summary phase={phase_name} "
+                f"relay={counts['relay']} other={counts['other']}")
     return "\n".join(output) + ("\n" if output else "")
 
 
@@ -153,6 +191,13 @@ def main():
     target_group.add_argument("--player", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--expected-exit-code", type=lambda value: int(value, 0))
     parser.add_argument("--wine-debug", default="+module,+seh")
+    parser.add_argument("--relay-profile", choices=(
+        "historical", "memory", "runtime", "filesystem-metadata", "registry-metadata"),
+        default="historical", help="second-layer allowlist for safe Relay records")
+    parser.add_argument(
+        "--attach-marker-name", default="RobloxPlayerBeta.dll",
+        help="safe module name used to identify the target thread's attach marker",
+    )
     parser.add_argument("--helper", type=Path, default=Path("build/process-status.exe"))
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -184,7 +229,7 @@ def main():
     raw = run.stdout.decode(errors="replace")
     status = re.search(r"windows_exit_code=(0x[0-9a-fA-F]{8})", raw)
     exit_code = int(status.group(1), 16) if status else None
-    target_attach = PLAYER_ATTACH_START_RE.search(raw)
+    target_attach = attach_start_pattern(args.attach_marker_name).search(raw)
     target_thread = target_attach.group(1).lower() if target_attach else None
     target_loaded = bool(target_attach)
     load_trace_enabled = "+loaddll" in args.wine_debug.split(",")
@@ -206,6 +251,7 @@ def main():
         "windows_process_created": bool(re.search(r"created_pid=0x[0-9a-fA-F]+", raw)),
         "target_name": target.name,
         "target_image_loaded": target_loaded,
+        "relay_profile": args.relay_profile,
         "core_runtime_modules": core_modules,
         "expected_exit_code": (f"0x{args.expected_exit_code:08x}"
                                if args.expected_exit_code is not None else None),
@@ -227,7 +273,22 @@ def main():
         "elapsed_seconds": round(time.monotonic() - started, 2),
         "log_file": log.name,
     }
-    log.write_text(sanitize_trace_log(raw, target_thread))
+    sanitized = sanitize_trace_log(raw, target_thread, args.relay_profile)
+    log.write_text(sanitized)
+    omission_counts = {
+        phase: {"relay_records": 0, "other_target_thread_records": 0}
+        for phase in ("outer_attach_before_winsta", "inside_winsta_attach",
+                      "outer_attach_after_winsta")
+    }
+    for phase, relay, other in re.findall(
+        r"record:omitted-summary phase=(outer_attach_before_winsta|"
+        r"inside_winsta_attach|outer_attach_after_winsta) relay=(\d+) other=(\d+)",
+        sanitized):
+        omission_counts[phase] = {
+            "relay_records": int(relay),
+            "other_target_thread_records": int(other),
+        }
+    summary["sanitizer_omission_counts_by_attach_phase"] = omission_counts
     (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary, indent=2))
     if run.returncode:

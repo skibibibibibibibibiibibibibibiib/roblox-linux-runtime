@@ -17,12 +17,17 @@ jobs:
       - name: Native tests
         run: make test
       - name: Build Windows x64 tests and bridges
-        run: make windows-tests bridge bridge-v2 build/windows-startup-probe.exe build/windows-fls-probe.exe build/windows-fls-attach-probe.exe
+        run: make windows-tests bridge bridge-v2 build/windows-startup-probe.exe build/windows-fls-probe.exe build/windows-fls-attach-probe.exe build/windows-registry-metadata-probe.exe build/windows-registry-metadata-attach.exe
   wine-integration:
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - name: Install Wine and build dependencies
-        run: sudo apt-get update && sudo apt-get install -y g++ make python3 clang lld wine wine64 libwine-dev xvfb xauth
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends g++ make python3 clang lld wine wine64 libwine-dev xvfb xauth
       - name: Windows integration tests
         run: xvfb-run -a make startup-probe-test integration-test integration-v2
