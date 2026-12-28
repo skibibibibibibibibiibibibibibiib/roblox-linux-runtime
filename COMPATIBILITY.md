@@ -20,6 +20,7 @@ does not replace Wine's kernel32 or automatically intercept application calls.
 | Native hard error | NtRaiseHardError | Stub in Wine 11.23 | Player calls it; ordinary Wine-only PE probe returns `STATUS_NOT_IMPLEMENTED`; relation to Player exit unknown |
 | System information | NtQuerySystemInformation class 0x4d | Synthetic result in Wine 11.23 | Player query returns `STATUS_SUCCESS`; ordinary PE status/length probe passes; module data is not inspected |
 | Process termination | NtTerminateProcess | Wine | Player explicitly supplies `STATUS_NOT_SUPPORTED`; ordinary child reproduces full status propagation |
+| Diagnostics | Wine syscall summary | Implemented | Tested parser selects class `0x4d` thread and omits syscall pointer arguments |
 | Memory | VirtualAlloc, VirtualFree | Wine | No project-specific integration test yet |
 | Graphics, audio, input | Wine facilities | Delegated | No project-specific tests yet |
 | Roblox Player | Startup | Fails | During incomplete DLL attach, query succeeds, NtRaiseHardError returns STATUS_NOT_IMPLEMENTED, then Player calls NtTerminateProcess with STATUS_NOT_SUPPORTED; no graphics load |

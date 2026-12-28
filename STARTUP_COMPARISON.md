@@ -156,6 +156,28 @@ describes kernel modules and may affect security decisions, no project code
 will change it to influence the Player. No compatibility patch is justified
 by this trace.
 
+`tools/summarize_syscalls.py` turns the sanitized syscall log into a small
+JSON record. It selects the first thread that queries class `0x4d` and only
+emits syscall names, query class, returned statuses, and the requested exit
+status for a current-process termination. It drops all pointer arguments,
+including the module query buffer. On the captured Player trace it selected
+thread `014c` and reported the successful query, `NtRaiseHardError` returning
+`0xc0000002`, and `NtTerminateProcess` being called with `0xc00000bb`. Log line
+numbers preserve record order; Wine's text trace provides no call timestamps.
+The ordinary startup probe trace contains no class `0x4d` request, so the
+summarizer refuses automatic Player-thread selection on that baseline log.
+
+Unit coverage uses a synthetic trace with distinctive pointer values and
+checks that none appear in the JSON output. Run it with:
+
+```sh
+python3 tests/summarize_syscalls_test.py
+python3 tools/summarize_syscalls.py /path/to/sanitized-wine-loader-seh.log
+```
+
+The summary is a diagnostic aid, not new evidence of causality. It does not
+read system-module data, change Wine behavior, or change the Player.
+
 ## Player trace details
 
 The Player and the startup probe both loaded the shared core modules. The

@@ -35,6 +35,7 @@ test: all $(BUILD)/runtime-test $(BUILD)/win32-sync-test
 	python3 tests/launcher_test.py
 	python3 tests/unicode_test.py
 	python3 tests/compare_startup_test.py
+	python3 tests/summarize_syscalls_test.py
 
 # Build a real PE test and a reference Windows forwarding DLL using LLVM.
 windows-tests: $(BUILD)/windows-sync.exe $(BUILD)/compatwin.dll

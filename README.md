@@ -31,6 +31,12 @@ synthetic module information for that query. The query data and the Player's
 reason for terminating were not inspected, so causality remains unknown. No
 graphics initialization, login or gameplay has been verified.
 
+The new [`Wine syscall summarizer`](tools/summarize_syscalls.py) extracts the
+target thread's selected syscall names and results without reporting pointer
+arguments or the system-module query buffer. It reproduces the observed
+query, hard-error return and explicit process-exit request from the saved
+trace; it does not identify why the Player selected that exit status.
+
 ## Architecture
 
 - Wine supplies PE loading, DLL resolution, Windows APIs, process management,
@@ -48,7 +54,9 @@ graphics initialization, login or gameplay has been verified.
 
 See [architecture decisions](docs/architecture.md), the
 [compatibility matrix](COMPATIBILITY.md), [graphics tests](GUI.md) and the
-[Player startup comparison](STARTUP_COMPARISON.md).
+[Player startup comparison](STARTUP_COMPARISON.md). The source and license
+review of TuxBlox, Quadra and Rosemary is in
+[upstream project review](docs/upstream-project-review.md).
 
 ## Verified scope
 
@@ -83,6 +91,7 @@ make windows-tests bridge-v2
 make integration-test
 make integration-v2
 make startup-probe-test
+python3 tools/summarize_syscalls.py /path/to/sanitized-wine-loader-seh.log
 ```
 
 Set `WINE` to a Wine executable path if it is not on PATH. The integration

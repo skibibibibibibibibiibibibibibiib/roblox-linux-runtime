@@ -67,6 +67,14 @@ The comparison rules out a blanket inability to start ordinary x64 PEs in
 this Wine prefix. It does not identify a Player-specific cause. No login or
 gameplay was verified.
 
+`tools/summarize_syscalls.py` extracts the allowlisted call sequence from the
+sanitized trace. It automatically selected the thread that queried class
+`0x4d` (`014c`) and emitted the query status, hard-error return status and
+requested termination status while omitting pointer values. A synthetic-trace
+test verifies that pointer-like fixture data does not leak into its output.
+The normal startup PE trace has no `0x4d` query and therefore is not mistaken
+for the Player trace by automatic selection.
+
 ## Reproduction
 
 Build the probes and helper, then run the same-prefix comparison:

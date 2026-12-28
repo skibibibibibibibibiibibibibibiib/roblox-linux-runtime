@@ -36,9 +36,12 @@ local integration tests and leave production hardening open.
 ## Dependency and protection boundaries
 
 Wine and DXVK are installed separately. No upstream implementation is
-vendored. If upstream code is incorporated or redistributed, review the
-specific file licenses and retain required notices. The project source
-license remains to be chosen.
+vendored. The review of TuxBlox, Quadra and Rosemary found no compatible
+component to replace Wine for PE/Win32 execution; details and exact reviewed
+revisions are in [upstream project review](upstream-project-review.md). No
+upstream source was copied. If code is incorporated or redistributed later,
+review the specific file licenses and retain required notices. The project
+source license remains to be chosen.
 
 Official Player binaries are never modified. The project does not bypass,
 disable or interfere with application protections. A generic startup status
