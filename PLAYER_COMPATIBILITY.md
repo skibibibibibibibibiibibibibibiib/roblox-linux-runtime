@@ -6,6 +6,11 @@ for the Windows app. Roblox does not list Linux as supported. The official
 [installation guide](https://en.help.roblox.com/hc/en-us/articles/204473560-How-to-Install-and-Play-Roblox)
 describes launching an experience from a browser.
 
+The Player itself says why it exits under Wine: it requests a message box
+reading "Wine is not supported." This is recorded in
+[STARTUP_COMPARISON.md](STARTUP_COMPARISON.md#the-players-exit-message) and
+supersedes statements below that the reason is unknown.
+
 The hardware test verifies one D3D11 presentation path through Wine and
 DXVK on the RTX 5070. The tested Player build exits with
 `STATUS_NOT_SUPPORTED` before any D3D11 or DXGI module load was observed.

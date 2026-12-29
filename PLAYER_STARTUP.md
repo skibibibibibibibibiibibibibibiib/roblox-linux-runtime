@@ -2,6 +2,12 @@
 
 ## Observed result
 
+**Resolved:** the Player exits because it refuses to run under Wine. It
+requests a message box reading "Wine is not supported." immediately before
+terminating. See
+[STARTUP_COMPARISON.md](STARTUP_COMPARISON.md#the-players-exit-message). The
+record below predates that result.
+
 Wine 11.23 returns **0xC00000BB (STATUS_NOT_SUPPORTED)** for the unchanged
 official x64 Player in a Wine + DXVK + bridge setup and in a fresh Wine-only
 prefix. The tested Player executables had identical SHA-256 hashes. Wine

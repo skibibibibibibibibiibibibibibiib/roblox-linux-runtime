@@ -4,7 +4,18 @@ An ongoing experiment in running the official Windows Roblox Player on Linux
 using Wine and a Linux-backed integration layer. The goal is native desktop
 operation without Android emulation or a virtual machine.
 
-**The Roblox Player does not currently start successfully.** A run with
+**The Roblox Player does not start, because it refuses to run under Wine.**
+Its last action before exiting with `0xC00000BB` (`STATUS_NOT_SUPPORTED`) is
+to request a message box titled "Version Error" that says "Wine is not
+supported." Wine's `NtRaiseHardError` stub used to drop that message; the
+patch in [Wine integration patch notes](docs/wine-integration-patch.md) logs
+it. The exit is a decision made by the Player's Hyperion module, not a Wine
+defect, and this project does not work around it. See
+[the result](STARTUP_COMPARISON.md#the-players-exit-message). The earlier
+investigation below predates this and is kept as a record; where it calls the
+reason unknown, this result supersedes it.
+
+A run with
 Wine, DXVK and the bridge, and a fresh Wine-only run, both exited with
 `0xC00000BB` (`STATUS_NOT_SUPPORTED`). The Player files had identical
 SHA-256 hashes. Process creation succeeds, but no D3D11 or DXGI load or Wine

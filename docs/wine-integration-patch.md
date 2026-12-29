@@ -69,3 +69,19 @@ ReactOS, TuxBlox, Quadra, or another third-party project. Distributing the
 patched Wine implementation must retain Wine's applicable LGPL notices and
 source availability requirements. The PE regression probe is original
 project code.
+
+# Wine integration patch: service-notification hard errors
+
+[`0002-ntdll-report-service-notification-hard-errors.patch`](../patches/wine/0002-ntdll-report-service-notification-hard-errors.patch)
+targets the same Wine 11.23 commit. When a program calls `NtRaiseHardError`
+with `STATUS_SERVICE_NOTIFICATION`, it logs the message caption and text on
+the `ntdll` error channel. The call still returns `STATUS_NOT_IMPLEMENTED` and
+no dialog is displayed. The 32-bit `wow64` stub is unchanged.
+
+```sh
+WINE=/path/to/patched/wine make harderror-text-test
+```
+
+The probe checks readable strings, an unreadable buffer, a null string and an
+unrelated status whose parameters must not be decoded. The patch and probe are
+original project code; the patched file remains LGPL 2.1-or-later.

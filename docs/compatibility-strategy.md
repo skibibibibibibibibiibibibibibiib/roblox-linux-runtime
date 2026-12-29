@@ -4,6 +4,10 @@ Reviewed 2026-12-29. This is a strategy decision, not a Player launch test.
 No Roblox executable was run and no protected code or security behavior was
 examined.
 
+> Update: the Player reports "Wine is not supported." before exiting. See
+> [the result](../STARTUP_COMPARISON.md#the-players-exit-message). The blocker
+> is a deliberate check in the Player, so the Wine route depends on Roblox.
+
 ## What is documented
 
 Roblox's [computer requirements](https://en.help.roblox.com/hc/en-us/articles/203312800-Computer-Hardware-Operating-System-Requirements)
