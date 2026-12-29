@@ -80,9 +80,14 @@ and returns sentinel `0x41`. It passed under a fresh temporary prefix. This
 checks Wine's normal UCRT process-startup path; it does not prove that Roblox
 uses this path. A static import-table check found no direct UCRT, MSVCRT,
 VCRuntime or CRT API-set imports in the Player EXE or `RobloxPlayerBeta.dll`.
-Transitive dependencies and dynamic loads remain possible. No Wine shim was
-added. The PE and runner are available through `make ucrt-crt-startup-test`
-when the Wine CRT startup object and import archive paths are provided.
+The `RobloxPlayerBeta.dll` bytes in the trace prefix match the earlier
+installed copy; that DLL directly imports ordinary FLS, heap, loader and
+memory APIs from `KERNEL32.dll`. Import presence alone does not establish a
+call during attach. `GetModuleHandleExW` is directly imported but was not in
+the previous targeted allowlists, so it is the next narrow loader candidate.
+No Wine shim was added. The PE and runner are available through `make
+ucrt-crt-startup-test` when the Wine CRT startup object and import archive
+paths are provided.
 
 ## `FlsGetValue2` compatibility check
 

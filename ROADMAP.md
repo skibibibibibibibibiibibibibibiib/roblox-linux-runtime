@@ -54,11 +54,13 @@ This is a working plan. Update it when tests establish new results.
    neither reproduces the Player's termination. Do not spend another pass on
    the FLS export absent new evidence.
 2. The next engineering step is to identify ordinary, non-security runtime
-   dependencies actually reached during the Player DLL attach from existing
-   loader evidence, then test only a specific undocumented or unsupported
-   behavior with an independent PE. Static imports alone do not reveal
-   transitive/dynamic dependencies or which operation fails; do not broaden
-   tracing unless it can be limited to such an evidenced dependency.
+   dependency behavior actually reached during the Player DLL attach. The
+   trace-matching Player DLL directly imports `GetModuleHandleExW`, which was
+   not in prior allowlists. First test its documented loader semantics with a
+   minimal PE; if that control passes, use at most one narrow Player trace and
+   require `0xC00000BB` parity. Import presence alone is not evidence that the
+   API was called or failed. Static imports do not expose transitive/dynamic
+   dependencies, so stop this lead if it yields no call or failure evidence.
 3. Reopen compatibility work only if Roblox documents a supported Linux/Wine
    path, or a naturally emitted non-sensitive diagnostic identifies an
    ordinary Windows API and result that can be compared against a reliable

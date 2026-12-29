@@ -92,7 +92,11 @@ the Player's termination. A second ordinary x64 PE used Wine 11.23's UCRT
 That validates this Wine UCRT startup path, not Roblox's own startup. A
 static import-table check found no direct UCRT, MSVCRT, VCRuntime or CRT API
 set imports in either `RobloxPlayerBeta.exe` or `RobloxPlayerBeta.dll`; this
-does not rule out transitive imports or dynamic loads. The full
+does not rule out transitive imports or dynamic loads. The matching
+`RobloxPlayerBeta.dll` does directly import ordinary FLS, heap, loader and
+memory APIs from `KERNEL32.dll`; import presence does not prove a call during
+attach. `GetModuleHandleExW` is one not-yet-tested loader import and is the
+next focused candidate. The full
 `make startup-probe-test` target passed under the packaged Wine 11.23 build.
 
 A local Wine 11.23 patch now exports `FlsGetValue2` from `kernelbase.dll` and

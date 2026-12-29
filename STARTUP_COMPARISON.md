@@ -603,7 +603,12 @@ the narrow Wine UCRT CRT startup path; it does not establish that the Player
 uses the same startup object or identify a defect. Static import metadata
 found no direct UCRT, MSVCRT, VCRuntime or CRT API-set imports in
 `RobloxPlayerBeta.exe` or `RobloxPlayerBeta.dll`; transitive imports and
-dynamic loads are outside that result. The complete
+dynamic loads are outside that result. The DLL file in the FLS trace prefix
+matched the previously installed DLL and directly imports ordinary FLS,
+heap, loader and memory APIs from `KERNEL32.dll`. Import presence does not
+prove a call during attach. `GetModuleHandleExW` is directly imported but
+was not in prior allowlists; a minimal PE contract check is the next
+candidate before any targeted Player trace. The complete
 `make startup-probe-test` target passed under the packaged Wine 11.23 build,
 including this PE and the existing independent startup probes.
 

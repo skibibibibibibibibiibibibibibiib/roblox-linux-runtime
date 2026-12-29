@@ -239,10 +239,13 @@ $(BUILD)/windows-ucrt-runtime-probe.exe: $(BUILD)/windows-ucrt-runtime-probe.obj
 $(BUILD)/windows-ucrt-crt-startup-probe.obj: tests/windows_ucrt_crt_startup_probe.c | $(BUILD)
 	$(CLANG_CL) --target=x86_64-pc-windows-msvc /nologo /c /GS- /Zl /Fo$@ $<
 
-$(BUILD)/windows-ucrt-crt-startup-probe.exe: $(BUILD)/windows-ucrt-crt-startup-probe.obj
+$(BUILD)/windows-ucrt-crt-startup-probe.exe: $(BUILD)/windows-ucrt-crt-startup-probe.obj force-ucrt-crt-relink
 	@test -n "$(WINE_CRT_MAIN_OBJ)" || (echo "Set WINE_CRT_MAIN_OBJ to Wine's built dlls/ucrtbase/x86_64-windows/crt_main.o" >&2; exit 1)
 	@test -n "$(WINE_UCRT_IMPORT_LIB)" || (echo "Set WINE_UCRT_IMPORT_LIB to Wine's x86_64-windows/libucrtbase.a" >&2; exit 1)
-	$(LLD_LINK) /entry:mainCRTStartup /subsystem:console /nodefaultlib /out:$@ $< $(WINE_CRT_MAIN_OBJ) $(WINE_UCRT_IMPORT_LIB)
+	$(LLD_LINK) /entry:mainCRTStartup /subsystem:console /nodefaultlib /out:$@ $(BUILD)/windows-ucrt-crt-startup-probe.obj $(WINE_CRT_MAIN_OBJ) $(WINE_UCRT_IMPORT_LIB)
+
+.PHONY: force-ucrt-crt-relink
+force-ucrt-crt-relink:
 
 .PHONY: ucrt-crt-startup-test
 ucrt-crt-startup-test: $(BUILD)/windows-ucrt-crt-startup-probe.exe
