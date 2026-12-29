@@ -108,7 +108,21 @@ See [architecture decisions](docs/architecture.md), the
 [compatibility matrix](COMPATIBILITY.md), [graphics tests](GUI.md) and the
 [Player startup comparison](STARTUP_COMPARISON.md). The source and license
 review of TuxBlox, Quadra and Rosemary is in
-[upstream project review](docs/upstream-project-review.md).
+[upstream project review](docs/upstream-project-review.md). The strategic
+compatibility assessment is in
+[compatibility strategy](docs/compatibility-strategy.md).
+
+## Compatibility strategy
+
+Roblox's published PC requirements list 64-bit Windows 10/11 and state that
+Linux is unsupported. This defines the supported-platform boundary; it does
+not establish why this Player exits under Wine or prove that Wine cannot run
+it. Our current evidence is an unresolved pre-graphics startup failure, not
+a confirmed Wine API defect. The Wine-based route remains technically
+coherent but conditional on a supported path or new, specific compatibility
+evidence. The [compatibility strategy review](docs/compatibility-strategy.md)
+records the architecture assessment, known facts, open hypotheses, and the
+evidence gate.
 
 ## Verified scope
 

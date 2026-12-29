@@ -35,16 +35,25 @@ This is a working plan. Update it when tests establish new results.
 
 ## Next
 
-1. Pause Player startup probing. Resume only if a future unchanged launch
-   naturally emits an ordinary application/runtime diagnostic, or reliable
-   public documentation identifies the startup signal and its expected Win32
-   API behavior. The current installer message is too coarse to justify
-   another API probe or compatibility change.
+1. Keep the existing Wine integration and test suite maintained. Do not add
+   Player tracing or compatibility shims without new, specific evidence.
+2. Reopen compatibility work only if Roblox documents a supported Linux/Wine
+   path, or a naturally emitted non-sensitive diagnostic identifies an
+   ordinary Windows API and result that can be compared against a reliable
+   Windows contract. Then reproduce that contract with a minimal ordinary
+   x64 PE before proposing a narrowly scoped fix.
 
 The 11.22-to-11.23 source-difference route is closed. The FLS missing-export
 lookup, Wine hard-error stub, memory-management source changes, and installer
 registry warning remain unlinked to the Player's decision. No graphics
 initialization, login or gameplay has been verified.
+
+The strategic assessment is in
+[compatibility strategy review](docs/compatibility-strategy.md). Linux is
+outside Roblox's published PC support boundary, but that does not prove the
+Wine route is technically impossible. The current project is a conditional
+integration effort with an unresolved pre-graphics blocker, not a confirmed
+compatibility fix in progress.
 
 The architecture and licensing review of TuxBlox, Quadra and Rosemary is
 recorded in [upstream project review](docs/upstream-project-review.md). No
@@ -52,10 +61,10 @@ third-party source was copied; Wine remains the Win32 backend.
 
 ## Later, when justified
 
-- Extend bridge lifecycle and transport only as required by real clients.
-- Add focused ordinary Windows tests for file, process and memory behavior
-  as concrete compatibility needs emerge.
-- Expand graphics coverage to textures, shaders and device recreation.
-- Evaluate remaining desktop integration and audio after startup work.
+- Preserve the bridge as an independently tested integration subsystem; only
+  extend it when a real client or supported compatibility need requires it.
+- Expand graphics coverage after the Player reaches a graphics milestone.
+- Revisit broader Win32, desktop integration and audio work only after a
+  concrete dependency is established.
 
 No Player login or gameplay has been verified.
