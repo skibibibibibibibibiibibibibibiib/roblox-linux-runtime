@@ -41,7 +41,7 @@ test: all $(BUILD)/runtime-test $(BUILD)/win32-sync-test
 	python3 tests/startup_probe_scope_test.py
 
 # Build a real PE test and a reference Windows forwarding DLL using LLVM.
-windows-tests: $(BUILD)/windows-sync.exe $(BUILD)/compatwin.dll $(BUILD)/windows-memory-decommit-probe.exe $(BUILD)/windows-startup-handshake-parent.exe $(BUILD)/windows-startup-handshake-child.exe
+windows-tests: $(BUILD)/windows-sync.exe $(BUILD)/compatwin.dll $(BUILD)/windows-memory-decommit-probe.exe $(BUILD)/windows-startup-handshake-parent.exe $(BUILD)/windows-startup-handshake-child.exe $(BUILD)/windows-ucrt-runtime-probe.exe
 
 $(BUILD)/compatwin.lib: tests/compatwin.def | $(BUILD)
 	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@
@@ -224,6 +224,15 @@ $(BUILD)/windows-startup-handshake-parent.exe: $(BUILD)/windows-startup-handshak
 $(BUILD)/windows-startup-handshake-child.exe: $(BUILD)/windows-startup-handshake-child.obj $(BUILD)/startup-handshake-kernel32.lib
 	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
 
+$(BUILD)/ucrtbase.lib: tests/ucrtbase.def | $(BUILD)
+	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@
+
+$(BUILD)/windows-ucrt-runtime-probe.obj: tests/windows_ucrt_runtime_probe.c | $(BUILD)
+	$(CLANG) --target=x86_64-pc-windows-msvc -O0 -fno-builtin -ffreestanding -fno-stack-protector -c $< -o $@
+
+$(BUILD)/windows-ucrt-runtime-probe.exe: $(BUILD)/windows-ucrt-runtime-probe.obj $(BUILD)/ucrtbase.lib $(BUILD)/kernel32.lib
+	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
+
 $(BUILD)/fls-kernel32.lib: tests/fls_kernel32.def | $(BUILD)
 	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@
 
@@ -278,8 +287,8 @@ $(BUILD)/windows-registry-metadata-attach.exe: $(BUILD)/windows-registry-metadat
 	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $(BUILD)/windows-registry-metadata-attach-main.obj $(BUILD)/registry-metadata-attach.lib $(BUILD)/startup-kernel32.lib
 
 .PHONY: startup-probes
-startup-probes: startup-probe $(BUILD)/windows-fls-probe.exe $(BUILD)/windows-fls-attach-probe.exe $(BUILD)/windows-harderror-probe.exe $(BUILD)/windows-registry-metadata-probe.exe $(BUILD)/windows-registry-metadata-attach.exe $(BUILD)/windows-memory-decommit-probe.exe $(BUILD)/windows-startup-handshake-parent.exe $(BUILD)/windows-startup-handshake-child.exe
+startup-probes: startup-probe $(BUILD)/windows-fls-probe.exe $(BUILD)/windows-fls-attach-probe.exe $(BUILD)/windows-harderror-probe.exe $(BUILD)/windows-registry-metadata-probe.exe $(BUILD)/windows-registry-metadata-attach.exe $(BUILD)/windows-memory-decommit-probe.exe $(BUILD)/windows-startup-handshake-parent.exe $(BUILD)/windows-startup-handshake-child.exe $(BUILD)/windows-ucrt-runtime-probe.exe
 
 .PHONY: startup-probe-test
-startup-probe-test: process-status-test build/windows-startup-probe.exe build/windows-fls-probe.exe build/windows-fls-attach-probe.exe build/windows-harderror-probe.exe build/windows-registry-metadata-probe.exe build/windows-registry-metadata-attach.exe build/windows-memory-decommit-probe.exe build/windows-startup-handshake-parent.exe build/windows-startup-handshake-child.exe
+startup-probe-test: process-status-test build/windows-startup-probe.exe build/windows-fls-probe.exe build/windows-fls-attach-probe.exe build/windows-harderror-probe.exe build/windows-registry-metadata-probe.exe build/windows-registry-metadata-attach.exe build/windows-memory-decommit-probe.exe build/windows-startup-handshake-parent.exe build/windows-startup-handshake-child.exe build/windows-ucrt-runtime-probe.exe
 	python3 tests/wine_startup_probes.py

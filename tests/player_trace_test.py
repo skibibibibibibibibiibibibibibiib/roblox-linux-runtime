@@ -75,6 +75,20 @@ assert "windows_exit_code=0xc00000bb" in safe
 assert "record:omitted-summary phase=outer_attach_after_winsta relay=8 other=0" in safe
 assert module.attach_start_pattern("registry-probe.dll").search(
     '0024:trace:module:process_attach (L"registry-probe.dll",0) - START')
+assert module.c_runtime_module_names([
+    r"C:\windows\system32\ucrtbase.dll",
+    r"C:\windows\system32\vcruntime140_1.dll",
+    r"C:\windows\system32\api-ms-win-crt-runtime-l1-1-0.dll",
+    r"C:\windows\system32\private-driver.dll",
+]) == [
+    "api-ms-win-crt-runtime-l1-1-0.dll", "ucrtbase.dll", "vcruntime140_1.dll"
+]
+runtime_failures = r'''\
+0024:err:module:import_dll Library ucrtbase.dll (needed by app) not found
+0024:err:module:import_dll Library private-driver.dll (needed by app) not found
+0030:err:module:import_dll Library vcruntime140.dll (needed by app) not found
+'''
+assert module.c_runtime_missing_modules(runtime_failures, "0024") == ["ucrtbase.dll"]
 
 detail = compare.summarize_trace(safe, "filesystem-metadata")
 assert detail["observed_exports_by_category"]["filesystem-metadata"] == [

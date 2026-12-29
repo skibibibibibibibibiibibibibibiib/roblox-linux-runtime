@@ -32,6 +32,40 @@ STATUS_RETURN_EXPORTS = {
     "regopenkeyexw", "regqueryinfokeyw",
 }
 TARGET_ATTACH_MODULES = {"robloxplayerbeta.dll", "winsta.dll"}
+CRT_RUNTIME_MODULES = {
+    "msvcrt.dll", "ucrtbase.dll", "vcruntime140.dll", "vcruntime140_1.dll",
+    "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll",
+    "msvcp140_atomic_wait.dll", "concrt140.dll",
+}
+CRT_MODULE_RE = re.compile(r"[a-z0-9_.-]+\.dll$", re.IGNORECASE)
+
+
+def c_runtime_module_names(paths):
+    """Return only allowlisted Microsoft C/C++ runtime DLL basenames."""
+    result = set()
+    for path in paths:
+        name = re.split(r"[\\/]+", str(path))[-1].lower()
+        if not CRT_MODULE_RE.fullmatch(name):
+            continue
+        if name in CRT_RUNTIME_MODULES or name.startswith("api-ms-win-crt-"):
+            result.add(name)
+    return sorted(result)
+
+
+def c_runtime_missing_modules(raw, target_thread):
+    """Extract missing names only when they belong to the CRT allowlist."""
+    if not target_thread:
+        return []
+    result = set()
+    for line in raw.splitlines():
+        thread = re.match(r"^([0-9a-f]{4}):", line, re.IGNORECASE)
+        if not thread or thread.group(1).lower() != target_thread.lower():
+            continue
+        if ":err:module:" not in line.lower():
+            continue
+        candidates = re.findall(r"[A-Za-z0-9_.-]+\.dll", line, re.IGNORECASE)
+        result.update(c_runtime_module_names(candidates))
+    return sorted(result)
 
 
 def redact(text, paths):
@@ -245,6 +279,10 @@ def main():
     core_modules = sorted(thread_modules & {
         "ntdll.dll", "kernelbase.dll", "kernel32.dll", "msvcrt.dll", "ucrtbase.dll"
     }) if load_trace_enabled else None
+    c_runtime_modules = c_runtime_module_names(
+        path for thread, path in loaded_records
+        if target_thread and thread == target_thread
+    ) if load_trace_enabled else None
     summary = {
         "helper_exit_code": run.returncode,
         "windows_exit_code": status.group(1).lower() if status else None,
@@ -253,6 +291,10 @@ def main():
         "target_image_loaded": target_loaded,
         "relay_profile": args.relay_profile,
         "core_runtime_modules": core_modules,
+        "c_runtime_modules_on_target_thread": c_runtime_modules,
+        "c_runtime_missing_modules_on_target_thread": (
+            c_runtime_missing_modules(raw, target_thread) if load_trace_enabled else None
+        ),
         "expected_exit_code": (f"0x{args.expected_exit_code:08x}"
                                if args.expected_exit_code is not None else None),
         "expected_exit_code_observed": (exit_code == args.expected_exit_code

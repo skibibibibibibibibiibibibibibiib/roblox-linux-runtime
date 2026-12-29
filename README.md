@@ -78,6 +78,17 @@ after that lookup. Another ordinary PE reproduces Wine 11.23's
 linked to the Player's exit by current evidence, and no compatibility fix is
 justified. No graphics initialization, login or gameplay has been verified.
 
+A focused follow-up checked whether the target thread could resolve the
+ordinary C runtime DLLs it loaded. One sanitized Wine 11.23 run on a
+copy-on-write Wine-only prefix preserved `0xC00000BB`; it showed
+`msvcrt.dll` and `ucrtbase.dll` loaded and no missing DLL from the narrow CRT
+allowlist. A separate x64 PE importing UCRT `malloc`, `memcpy`, `strlen` and
+`free` ran under the same Wine build and returned its expected sentinel.
+This rules out a simple failure to load those CRT modules or resolve those
+four imports. It does not test the full CRT startup path and does not explain
+the Player's termination. The full `make startup-probe-test` target passed
+under the packaged Wine 11.23 build. No graphics or interface appeared.
+
 The [`Wine syscall summarizer`](tools/summarize_syscalls.py) extracts selected
 syscall names and results without reporting pointer arguments. The
 [`attach-gap reducer`](tools/compare_attach_gap.py) pairs same-thread loader
@@ -133,6 +144,7 @@ evidence gate.
 | D3D11 test application | Wine 11.23 and DXVK 3.2.1 rendered on an RTX 5070 under KDE Wayland |
 | Hardware test | A 120-second synthetic run passed fullscreen, resizing, focus, input messages, multiple windows and bridge checks |
 | Official Player | Installer downloaded the Player, but startup failed with the status above |
+| UCRT import path | Focused PE passed under custom Wine 11.23; target-thread `msvcrt.dll` and `ucrtbase.dll` loads observed, no allowlisted CRT load failure |
 
 The hardware run used CachyOS/Arch and an NVIDIA driver reporting 620.85.02.
 Input counts may include synthetic events. The graphics test is a simple

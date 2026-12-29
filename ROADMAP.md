@@ -32,11 +32,18 @@ This is a working plan. Update it when tests establish new results.
   after about 99 seconds without a startup signal. They name no API or signal
   mechanism. A small ordinary parent/child PE completed a named-event
   handshake under Wine 11.23; this is not known to be the installer protocol.
+- A targeted Wine 11.23 check observed `msvcrt.dll` and `ucrtbase.dll` on the
+  Player target thread and no missing CRT module from the allowlist. An
+  independent x64 PE resolved UCRT `malloc`, `memcpy`, `strlen`, and `free`.
+  This clears only basic module/import resolution; normal CRT startup remains
+  untested and no Player cause was found.
 
 ## Next
 
 1. Keep the existing Wine integration and test suite maintained. Do not add
-   Player tracing or compatibility shims without new, specific evidence.
+   more tracing or compatibility shims based only on the unresolved Player
+   exit. The basic CRT module/import path is no longer a useful lead; return
+   to it only if a concrete startup diagnostic identifies a CRT contract.
 2. Reopen compatibility work only if Roblox documents a supported Linux/Wine
    path, or a naturally emitted non-sensitive diagnostic identifies an
    ordinary Windows API and result that can be compared against a reliable

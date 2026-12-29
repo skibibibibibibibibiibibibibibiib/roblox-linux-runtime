@@ -577,6 +577,29 @@ observation. No Wine fix is justified.
 
 ## Player trace details
 
+### Targeted CRT load check
+
+A later bounded Wine 11.23 launch used the same unchanged Player in a
+copy-on-write clone of the Wine-only prefix, with bridge and DXVK absent.
+The collector enabled the loader channel but persisted only the sanitized
+summary and filtered output. The Windows status remained
+`0xC00000BB`. On the target thread, the summary retained only the allowlisted
+runtime names `msvcrt.dll` and `ucrtbase.dll`; the CRT-only missing-module
+list was empty. No D3D11 or DXGI load was seen. This was one run, so it is
+not a repeated-run stability result, and absence from the allowlist does not
+describe other module categories.
+
+The independent `windows-ucrt-runtime-probe.exe` imports `malloc`, `memcpy`,
+`strlen` and `free` from UCRT, checks the results, then exits with Windows
+status `0x00005C21`. It passed under the same Wine 11.23 install using a
+copy-on-write initialized prefix. The test binary uses a custom PE entry
+point: it checks ordinary UCRT export resolution and calls, not the normal
+MSVC CRT startup sequence. This eliminates only basic UCRT DLL/import
+availability as a candidate. It neither reproduces a defect nor connects
+UCRT behavior to the Player's self-termination. The complete
+`make startup-probe-test` target passed under the packaged Wine 11.23 build,
+including this PE and the existing independent startup probes.
+
 The Player and the startup probe both loaded the shared core modules. The
 Player also caused Wine to log a lookup for `FlsGetValue2` in
 `kernelbase.dll` that returned “not found”. The independent FLS executable

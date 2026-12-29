@@ -20,6 +20,13 @@ with tempfile.TemporaryDirectory(prefix="cr-startup-probes-") as directory:
     # Wine's Unix process status exposes only the low eight bits here.
     if startup.returncode != (0x51A7 & 0xff):
         raise SystemExit(f"Startup probe returned Unix status {startup.returncode}")
+    ucrt = subprocess.run(
+        [wine, str(root / "build/windows-ucrt-runtime-probe.exe")],
+        cwd=root / "build", env=env, timeout=120)
+    if ucrt.returncode != (0x5C21 & 0xff):
+        raise SystemExit(
+            "UCRT import probe failed; expected the malloc/memcpy/strlen/free "
+            f"success sentinel, got Unix status {ucrt.returncode}")
     fls = subprocess.run(
         [wine, str(root / "build/windows-fls-probe.exe")],
         cwd=root / "build", env=env, timeout=120)
@@ -100,6 +107,7 @@ with tempfile.TemporaryDirectory(prefix="cr-startup-probes-") as directory:
             f"got 0x{status.group(1).lower()}")
     print(f"PASS: ordinary PE entry point ran; FlsGetValue2 export {export}; "
           f"last error {last_error}; ordinary FLS operations passed; "
+          "UCRT malloc/memcpy/strlen/free imports passed; "
           f"DLL-attach lookup completed with export {attach_observation}; "
           "memory decommit/recommit protection, ordinary child-process "
           "named-event startup handshake and registry key "

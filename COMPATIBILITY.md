@@ -16,6 +16,8 @@ does not replace Wine's kernel32 or automatically intercept application calls.
 | Registry metadata | RegOpenKeyW/ExW, RegCreateKeyW/ExW, RegQueryInfoKeyW, RegCloseKey | Wine | Ordinary PE tests existing-key open/create, metadata query and close; missing-key status `0x2` matches documented behavior; values are not read |
 | Processes | Process creation | Wine | No project-specific integration test yet |
 | Environment | Environment APIs | Wine | Used internally to configure bridge |
+| C runtime loading | `msvcrt.dll`, `ucrtbase.dll` | Wine | One sanitized Player run loaded both on the target thread and showed no missing DLL in the CRT allowlist; full startup-probe suite passed, including an x64 PE resolving UCRT `malloc`, `memcpy`, `strlen`, and `free` |
+| C runtime startup | UCRT process/CRT initialization | Unverified | The PE probe enters a custom entry point and calls imported UCRT functions; it does not exercise standard CRT startup or constructors |
 | DLL process attach | PE DLL initialization | Wine | Direct same-thread `MODULE_InitDLL` trace pairs `winsta.dll` return `1`; outer Player attach has no return |
 | Thread/FLS | FlsGetValue2 export lookup | Missing in Wine 11.23 | Ordinary PE observes lookup absent; standard FLS calls and a separate DLL attach pass; Player relevance unknown |
 | Native hard error | NtRaiseHardError | Stub in Wine 11.23 | Ordinary Wine-only PE returns `STATUS_NOT_IMPLEMENTED`; no reliable Windows runtime comparison or causal link established |
@@ -30,7 +32,7 @@ does not replace Wine's kernel32 or automatically intercept application calls.
 | Roblox installer startup | Installer client startup hand-off | Fails | Two existing Wine 11.23 installer logs say `InstallerFailedToLaunchClient` after about 99 seconds; no API or signal mechanism identified |
 | Roblox platform support | Linux PC Player | Unsupported by Roblox | Roblox's published PC requirements list 64-bit Windows 10/11 and state Linux is unsupported; this does not explain the Wine exit or prove technical impossibility |
 | Graphics, audio, input | Wine facilities | Delegated | No project-specific tests yet |
-| Roblox Player | Startup | Fails | Three fresh-prefix runs each under upstream Wine 11.22 and 11.23 source builds returned `0xC00000BB`; focused source review and ordinary memory PE found no relevant version difference; no Player attach return or graphics load is established |
+| Roblox Player | Startup | Fails | Three fresh-prefix runs each under upstream Wine 11.22 and 11.23 source builds returned `0xC00000BB`; focused source review, ordinary memory PE, and the targeted CRT load/import check found no relevant defect; no Player attach return or graphics load is established |
 | Roblox Player | Login and gameplay | Untested | No successful Player startup |
 
 Partial means only the tested subset is implemented. Named events and custom

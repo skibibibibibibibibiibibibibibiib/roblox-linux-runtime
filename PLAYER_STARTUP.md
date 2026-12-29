@@ -46,6 +46,39 @@ Wine fix was justified, and Roblox was not rerun. The version-difference
 source review is closed; details and exact commits are in
 [STARTUP_COMPARISON.md](STARTUP_COMPARISON.md#focused-wine-1122-to-1123-source-review).
 
+## C runtime module and import check
+
+The custom Wine 11.23 build and an existing initialized Wine-only prefix were
+available in the project workspace even though Wine was not on `PATH`. A
+fresh prefix could not be initialized by that x86-64-only build, so the
+focused test used a copy-on-write clone of the existing Wine-only prefix.
+Bridge and DXVK were absent.
+
+One unchanged Player launch used the existing sanitized loader/exception
+collector with `+module,+loaddll` and an expected exit of
+`0xC00000BB`. The Windows exit matched. The target thread loaded
+`msvcrt.dll` and `ucrtbase.dll`; no missing DLL name from the CRT-only
+allowlist was observed. D3D11 and DXGI were not loaded and the Player did not
+open an interface. Since this was one run, it establishes only this bounded
+observation, not a general claim that all runtime dependencies resolve.
+
+An independent x64 PE importing UCRT `malloc`, `memcpy`, `strlen`, and `free`
+ran on that Wine 11.23 build in the same kind of copy-on-write prefix and
+returned its expected `0x5C21` Windows exit sentinel (the low byte is visible
+through the Unix process status). The prefix's `ucrtbase.dll` matched the
+DLL in the Wine install. This verifies those four imports and calls. The PE
+uses a custom entry point, so normal C runtime startup, exception handling,
+thread-local initialization, and C++ constructors are not covered.
+The complete `make startup-probe-test` target also passed under the packaged
+Wine 11.23 build, including the new PE and the existing independent probes.
+
+The test excludes a simple missing `msvcrt.dll`/`ucrtbase.dll` load or a
+failure resolving those four UCRT exports as an explanation. It does not
+establish that those functions are relevant to the Player's decision, nor
+does it explain `0xC00000BB`. No Wine shim was added. The new filtered summary
+fields are covered by `tests/player_trace_test.py`; the PE is included in
+`make windows-tests` and `make startup-probe-test`.
+
 ## Existing installer diagnostic
 
 The existing Wine-only prefix already contained two official installer logs
