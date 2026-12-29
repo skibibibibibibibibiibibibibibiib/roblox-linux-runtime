@@ -14,6 +14,8 @@ wine = shutil.which(wine) or str(Path(wine).resolve())
 with tempfile.TemporaryDirectory(prefix="cr-harderror-text-") as directory:
     prefix = os.environ.get("WINEPREFIX") or str(Path(directory) / "prefix")
     env = dict(os.environ, WINEPREFIX=prefix, WINEDEBUG="-all,err+ntdll", LC_ALL="C.UTF-8")
+    # A fresh prefix would otherwise wait on the Mono and Gecko install dialogs.
+    env.setdefault("WINEDLLOVERRIDES", "mscoree,mshtml=")
     run = subprocess.run(
         [wine, str(root / "build/windows-harderror-text-probe.exe")],
         cwd=root / "build", env=env, timeout=120, stdout=subprocess.PIPE,

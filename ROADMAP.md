@@ -47,29 +47,24 @@ This is a working plan. Update it when tests establish new results.
   trace observed one null-returning call before the WinSta attach callback;
   the exit remained `0xC00000BB`. The gap is confirmed, its causal role is
   not, and this lead is closed.
+- The Player's exit reason. A Wine patch that logs service-notification hard
+  errors shows it requesting a "Version Error" message box reading "Wine is
+  not supported." before exiting with `0xC00000BB`, in 3 of 3 fresh prefixes.
+  See [the result](STARTUP_COMPARISON.md#the-players-exit-message).
 
 ## Next
 
-1. Keep the targeted `FlsGetValue2` and UCRT CRT-startup PE tests available;
-   neither reproduces the Player's termination. Do not spend another pass on
-   the FLS export absent new evidence.
-2. The `GetModuleHandleExW` and `LoadLibraryExW` loader checks are complete.
-   A control verified the first API, and the Player trace recorded no calls;
-   the second API produced three successful `LOAD_LIBRARY_SEARCH_SYSTEM32`
-   calls before WinSta. No loader failure or causal issue was established.
-   Avoid another loader profile without new evidence. The next task is to
-   identify a specific ordinary API failure from existing startup behavior
-   before building another control; successful import/load results are not
-   evidence of the termination cause.
-3. Reopen compatibility work only if Roblox documents a supported Linux/Wine
-   path, or a naturally emitted non-sensitive diagnostic identifies an
-   ordinary Windows API and result that can be compared against a reliable
-   Windows contract. Then reproduce that contract with a minimal ordinary
-   x64 PE before proposing a narrowly scoped fix.
+1. Player startup is blocked by a deliberate check, not by a missing API. Do
+   no further Player startup tracing, and do not hide Wine from Hyperion.
+2. Rerun the unmodified Player when Roblox announces Wine support or ships a
+   Player that no longer shows this message. The logging patch makes that a
+   single-run check.
+3. Consider submitting the two Wine patches upstream; both address ordinary
+   API gaps independently of Roblox.
 
 The 11.22-to-11.23 source-difference route is closed. The FLS missing-export
-lookup, Wine hard-error stub, memory-management source changes, and installer
-registry warning remain unlinked to the Player's decision. No graphics
+lookup, memory-management source changes and installer registry warning do not
+explain the Player's exit; its own message does. No graphics
 initialization, login or gameplay has been verified.
 
 The strategic assessment is in

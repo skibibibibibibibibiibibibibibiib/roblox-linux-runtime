@@ -5,27 +5,37 @@ Base: Wine 11.23 (6a4bd25bb98dd0a840bef4a5ee8e8f4e07f3a987)
 License: Wine source remains LGPL-2.1-or-later.
 
 diff --git a/dlls/kernel32/kernel32.spec b/dlls/kernel32/kernel32.spec
+index 4705654..e9b350b 100644
 --- a/dlls/kernel32/kernel32.spec
 +++ b/dlls/kernel32/kernel32.spec
-@@ -526,2 +526,3 @@
+@@ -524,6 +524,7 @@
+ @ stdcall -import FlsAlloc(ptr)
+ @ stdcall -import FlsFree(long)
  @ stdcall -import FlsGetValue(long)
 +@ stdcall -import FlsGetValue2(long)
  @ stdcall -import FlsSetValue(long ptr)
+ @ stdcall -import FlushConsoleInputBuffer(long)
+ @ stdcall -import FlushFileBuffers(long)
 diff --git a/dlls/kernelbase/kernelbase.spec b/dlls/kernelbase/kernelbase.spec
+index b4c1e9e..65400db 100644
 --- a/dlls/kernelbase/kernelbase.spec
 +++ b/dlls/kernelbase/kernelbase.spec
-@@ -390,2 +390,3 @@
+@@ -388,6 +388,7 @@
+ @ stdcall FlsAlloc(ptr)
+ @ stdcall FlsFree(long)
  @ stdcall FlsGetValue(long)
 +@ stdcall FlsGetValue2(long)
  @ stdcall FlsSetValue(long ptr)
+ @ stdcall FlushConsoleInputBuffer(long)
+ @ stdcall FlushFileBuffers(long)
 diff --git a/dlls/kernelbase/thread.c b/dlls/kernelbase/thread.c
+index 92ef073..52a7972 100644
 --- a/dlls/kernelbase/thread.c
 +++ b/dlls/kernelbase/thread.c
-@@ -1270,2 +1270,14 @@
-     return data;
+@@ -1271,6 +1271,18 @@ PVOID WINAPI DECLSPEC_HOTPATCH FlsGetValue( DWORD index )
  }
-+
-+
+ 
+ 
 +/***********************************************************************
 + *           FlsGetValue2   (kernelbase.@)
 + */
@@ -38,10 +48,18 @@ diff --git a/dlls/kernelbase/thread.c b/dlls/kernelbase/thread.c
 +}
 +
 +
+ /***********************************************************************
+  *           FlsSetValue   (kernelbase.@)
+  */
 diff --git a/include/fibersapi.h b/include/fibersapi.h
+index 93ce2eb..031ba82 100644
 --- a/include/fibersapi.h
 +++ b/include/fibersapi.h
-@@ -30,2 +30,3 @@
+@@ -28,6 +28,7 @@ extern "C" {
+ WINBASEAPI DWORD WINAPI FlsAlloc(PFLS_CALLBACK_FUNCTION);
+ WINBASEAPI BOOL  WINAPI FlsFree(DWORD);
  WINBASEAPI void *WINAPI FlsGetValue(DWORD);
 +WINBASEAPI void *WINAPI FlsGetValue2(DWORD);
  WINBASEAPI BOOL  WINAPI FlsSetValue(DWORD,void*);
+ WINBASEAPI BOOL  WINAPI IsThreadAFiber(void);
+ 

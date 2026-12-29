@@ -33,7 +33,7 @@ does not replace Wine's kernel32 or automatically intercept application calls.
 | Roblox installer startup | Installer client startup hand-off | Fails | Two existing Wine 11.23 installer logs say `InstallerFailedToLaunchClient` after about 99 seconds; no API or signal mechanism identified |
 | Roblox platform support | Linux PC Player | Unsupported by Roblox | Roblox's published PC requirements list 64-bit Windows 10/11 and state Linux is unsupported; this does not explain the Wine exit or prove technical impossibility |
 | Graphics, audio, input | Wine facilities | Delegated | No project-specific tests yet |
-| Roblox Player | Startup | Fails | Three fresh-prefix runs each under upstream Wine 11.22 and 11.23 source builds returned `0xC00000BB`; a local `FlsGetValue2` export patch resolves the prior lookup but leaves the exit unchanged; no Player attach return or graphics load is established |
+| Roblox Player | Startup | Refused by the Player | The Player requests a "Wine is not supported." message box, then exits (3/3 runs); Three fresh-prefix runs each under upstream Wine 11.22 and 11.23 source builds returned `0xC00000BB`; a local `FlsGetValue2` export patch resolves the prior lookup but leaves the exit unchanged; no Player attach return or graphics load is established |
 | Roblox Player | Login and gameplay | Untested | No successful Player startup |
 
 Partial means only the tested subset is implemented. Named events and custom

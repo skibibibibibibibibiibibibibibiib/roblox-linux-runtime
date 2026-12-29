@@ -1,5 +1,50 @@
 # Player startup comparison
 
+## The Player's exit message
+
+The Player's second-to-last recorded call is
+`NtRaiseHardError(0x50000018, 4, 3, ...)`. The status is
+`STATUS_SERVICE_NOTIFICATION` (`0x40000018`) with the override-error-mode bit
+(`0x10000000`): a request for the system to show a message box, with the text
+and caption as the first two parameters. Wine 11.23 implements the call as a
+stub that discards them.
+
+With `patches/wine/0002-ntdll-report-service-notification-hard-errors.patch`
+applied to Wine 11.23 (`6a4bd25bb98dd0a840bef4a5ee8e8f4e07f3a987`), the stub
+logs both strings and still returns `STATUS_NOT_IMPLEMENTED`. The unmodified
+Player 0.751.0.7511608 was run from three fresh Wine-only prefixes. All three
+runs gave the same result:
+
+```text
+err:ntdll:report_hard_error_string caption: Version Error
+err:ntdll:report_hard_error_string text: Wine is not supported.
+windows_exit_code=0xc00000bb
+```
+
+| File | SHA-256 |
+|---|---|
+| `RobloxPlayerBeta.exe` | `b82d9f36dfe25701631443b8f099934b19e8fc89fa173d4be513dd4c6ea26a62` |
+| `RobloxPlayerBeta.dll` | `46aa15089348e40bdac9914c300d8c082204f940ed7005e010a1b1221af8c152` |
+
+Both files came from Roblox's own CDN and their packages matched its manifest.
+This is a different Player build from the one in the earlier sections
+(`9f0cc3e6...`). The exit status and call arguments are the same, but the
+message was not read from that older build. These runs used a headless
+container without a GPU; the exit happens before graphics initialization.
+
+Static structure explains why this happens inside a DLL attach:
+
+- `RobloxPlayerBeta.exe` imports one DLL, `RobloxPlayerBeta.dll`.
+- That DLL's entry point lies in a 15 MB `.byfron` section of an 18 MB file,
+  which identifies it as the Hyperion module.
+- The EXE's `.text` section is flagged neither readable nor executable on
+  disk, and its entry point is in a 20-byte `tempest` section. Roblox's own
+  code is therefore not expected to run until the module has initialized.
+
+`STATUS_NOT_SUPPORTED` is thus the intended result of a platform check. How
+the module recognizes Wine was not investigated, and hiding Wine from it would
+circumvent the anti-cheat, which is out of scope.
+
 ## Wine version comparison selection
 
 Before testing, WineHQ's release sequence confirmed that Wine 11.22 is the
