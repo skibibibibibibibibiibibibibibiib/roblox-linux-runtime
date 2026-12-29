@@ -25,9 +25,15 @@ under 11.23. The ordinary x64 control reached its expected entry-point
 sentinel on both. This does not support a regression specific to 11.23, and
 the status-only comparison did not observe a graphics or interface milestone.
 Further Wine version runs are paused until a concrete hypothesis exists. The
-next step is to review only upstream changes to ordinary loader/runtime
-behavior already in the startup record, then build a focused PE control if
-that review gives a specific candidate.
+focused Wine 11.22-to-11.23 source review found no credible cause tied to the
+observed startup behavior. A small ordinary x64 memory-management PE passed
+the documented reserve/commit/protect/decommit/recommit/query sequence on
+both builds; the Player trace does not establish that sequence. No Wine fix
+was justified and Roblox was not rerun. The version-difference route is
+closed. The next evidence gate is to check for an existing coarse
+application-provided startup diagnostic, without collecting protected data
+or adding more API tracing. See
+[the source review](STARTUP_COMPARISON.md#focused-wine-1122-to-1123-source-review).
 
 Two additional allowlisted relay traces in copy-on-write prefixes retained
 the same `STATUS_NOT_SUPPORTED` exit. They captured memory, FLS, locale/text

@@ -24,10 +24,10 @@ does not replace Wine's kernel32 or automatically intercept application calls.
 | Diagnostics | Wine syscall summary | Implemented | Tested parser selects class `0x4d` thread and omits syscall pointer arguments |
 | Diagnostics | Attach-gap reduction | Implemented | Parses both Wine relay Call/Ret formats, classifies loader/SEH/stub records, applies a second per-profile allowlist before writing, and emits sanitized result classes; memory, runtime, filesystem and registry metadata profiles preserve Player status |
 | Diagnostics | Execution sampling | Not used | `perf` is absent; general samples may contain instruction pointers/callchains, while aggregate counters cannot identify Windows API boundaries; no sampled Player status was measured |
-| Diagnostics | Wine release comparison | Completed | Vanilla upstream 11.22 and 11.23 builds; identical ordinary PE sentinel; unchanged Player returned `0xC00000BB` in 3/3 runs on each release |
-| Memory | VirtualAlloc, VirtualFree | Wine | No project-specific integration test yet |
+| Diagnostics | Wine release/source comparison | Completed | Vanilla upstream 11.22 and 11.23 builds; identical ordinary PE sentinel; unchanged Player returned `0xC00000BB` in 3/3 runs on each; focused loader/runtime source review found no credible cause |
+| Memory | VirtualAlloc, VirtualFree, VirtualProtect, VirtualQuery | Wine | Ordinary x64 PE exercised reserve/commit/protect/decommit/recommit/query and returned `0x52A1` under Wine 11.22 and 11.23; no version difference reproduced |
 | Graphics, audio, input | Wine facilities | Delegated | No project-specific tests yet |
-| Roblox Player | Startup | Fails | Three fresh-prefix runs each under upstream Wine 11.22 and 11.23 source builds returned `0xC00000BB`; prior memory, runtime, filesystem and registry-metadata runs match; no Player attach return or graphics load is established |
+| Roblox Player | Startup | Fails | Three fresh-prefix runs each under upstream Wine 11.22 and 11.23 source builds returned `0xC00000BB`; focused source review and ordinary memory PE found no relevant version difference; no Player attach return or graphics load is established |
 | Roblox Player | Login and gameplay | Untested | No successful Player startup |
 
 Partial means only the tested subset is implemented. Named events and custom

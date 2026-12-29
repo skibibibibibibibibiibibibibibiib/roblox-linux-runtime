@@ -23,20 +23,25 @@ This is a working plan. Update it when tests establish new results.
   `0xC00000BB` in three fresh-prefix runs per release; the ordinary x64 PE
   reached its expected sentinel under both. The result does not support a
   11.23-specific regression.
+- A focused review of the 11.22-to-11.23 ordinary loader/runtime source
+  changes and a Windows x64 memory-management PE control. The control passed
+  reserve, commit, protect, decommit, recommit and query on both Wine builds;
+  the Player evidence does not establish that sequence. No cause or fix was
+  identified.
 
 ## Next
 
-1. Track the work in [issue #1](https://github.com/skibibibibibibibibiibibibibibiib/roblox-linux-runtime/issues/1).
-   Review the upstream source diff between the tested Wine 11.22 and 11.23
-   commits only for ordinary loader/runtime behavior already present in the
-   sanitized startup record. Do not run more Wine versions or add broader
-   traces without a concrete hypothesis.
-2. If the source review identifies a specific documented API behavior change,
-   reproduce it with a minimal ordinary Windows x64 PE and compare it with
-   reliable Windows documentation or independent tests. Only a relevant,
-   demonstrated mismatch justifies a narrow Wine-compatible fix and a
-   regression test. The FLS missing-export lookup and Wine hard-error stub
-   remain unlinked to the Player's decision.
+1. Check whether an unchanged Player baseline launch already produced an
+   application-provided, coarse startup diagnostic (for example, an ordinary
+   initialization stage/error record). Keep this to existing diagnostic
+   output, redact local paths, and exclude protected/security details. Do not
+   add another API allowlist, inspect code, or repeat the Wine version sweep.
+   If there is no such signal, pause Player startup probing until new direct
+   evidence identifies an ordinary Windows API behavior to reproduce.
+
+The 11.22-to-11.23 source-difference route is closed. The FLS missing-export
+lookup, Wine hard-error stub, and memory-management source changes remain
+unlinked to the Player's decision.
 
 The architecture and licensing review of TuxBlox, Quadra and Rosemary is
 recorded in [upstream project review](docs/upstream-project-review.md). No

@@ -41,7 +41,7 @@ test: all $(BUILD)/runtime-test $(BUILD)/win32-sync-test
 	python3 tests/startup_probe_scope_test.py
 
 # Build a real PE test and a reference Windows forwarding DLL using LLVM.
-windows-tests: $(BUILD)/windows-sync.exe $(BUILD)/compatwin.dll
+windows-tests: $(BUILD)/windows-sync.exe $(BUILD)/compatwin.dll $(BUILD)/windows-memory-decommit-probe.exe
 
 $(BUILD)/compatwin.lib: tests/compatwin.def | $(BUILD)
 	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@
@@ -194,6 +194,15 @@ startup-probe: process-status $(BUILD)/windows-startup-probe.exe
 $(BUILD)/startup-kernel32.lib: tests/startup_kernel32.def | $(BUILD)
 	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@
 
+$(BUILD)/vprot-kernel32.lib: tests/vprot_kernel32.def | $(BUILD)
+	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@
+
+$(BUILD)/windows-memory-decommit-probe.obj: tests/windows_memory_decommit_probe.c | $(BUILD)
+	$(CLANG) --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -c $< -o $@
+
+$(BUILD)/windows-memory-decommit-probe.exe: $(BUILD)/windows-memory-decommit-probe.obj $(BUILD)/vprot-kernel32.lib
+	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
+
 $(BUILD)/windows-startup-probe.obj: tests/windows_startup_probe.c | $(BUILD)
 	$(CLANG) --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -c $< -o $@
 
@@ -254,8 +263,8 @@ $(BUILD)/windows-registry-metadata-attach.exe: $(BUILD)/windows-registry-metadat
 	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $(BUILD)/windows-registry-metadata-attach-main.obj $(BUILD)/registry-metadata-attach.lib $(BUILD)/startup-kernel32.lib
 
 .PHONY: startup-probes
-startup-probes: startup-probe $(BUILD)/windows-fls-probe.exe $(BUILD)/windows-fls-attach-probe.exe $(BUILD)/windows-harderror-probe.exe $(BUILD)/windows-registry-metadata-probe.exe $(BUILD)/windows-registry-metadata-attach.exe
+startup-probes: startup-probe $(BUILD)/windows-fls-probe.exe $(BUILD)/windows-fls-attach-probe.exe $(BUILD)/windows-harderror-probe.exe $(BUILD)/windows-registry-metadata-probe.exe $(BUILD)/windows-registry-metadata-attach.exe $(BUILD)/windows-memory-decommit-probe.exe
 
 .PHONY: startup-probe-test
-startup-probe-test: process-status-test build/windows-startup-probe.exe build/windows-fls-probe.exe build/windows-fls-attach-probe.exe build/windows-harderror-probe.exe build/windows-registry-metadata-probe.exe build/windows-registry-metadata-attach.exe
+startup-probe-test: process-status-test build/windows-startup-probe.exe build/windows-fls-probe.exe build/windows-fls-attach-probe.exe build/windows-harderror-probe.exe build/windows-registry-metadata-probe.exe build/windows-registry-metadata-attach.exe build/windows-memory-decommit-probe.exe
 	python3 tests/wine_startup_probes.py

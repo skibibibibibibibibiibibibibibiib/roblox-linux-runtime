@@ -43,6 +43,15 @@ its interface; no login or gameplay has been verified. See the
 [controlled comparison](STARTUP_COMPARISON.md#controlled-wine-1122-versus-1123-result)
 for source revisions and controls.
 
+A focused review of the Wine 11.22 to 11.23 loader/runtime source changes
+found no credible cause tied to the sanitized Player evidence. A small
+ordinary x64 PE exercised the only plausible API-family candidate,
+memory decommit/recommit protection behavior, and returned its expected
+success status under both Wine builds. The Player trace shows `VirtualProtect`
+but no evidence of that decommit/recommit sequence. No Wine fix was made and
+the Player was not rerun. That version-difference lead is closed; see the
+[source review and PE result](STARTUP_COMPARISON.md#focused-wine-1122-to-1123-source-review).
+
 Bounded execution sampling was evaluated and rejected for this investigation.
 This CachyOS workspace exposes the perf-event policy setting
 `perf_event_paranoid=2`, but has no `perf`, `bpftrace`, `trace-cmd` or
@@ -218,12 +227,16 @@ opens and a close before WinSta; the `0x2` result was reproduced by an
 ordinary PE and matches the documented missing-key outcome. Registry paths
 and values were not recorded. No independently reproduced ordinary API
 incompatibility is tied to the Player's exit. More API allowlists,
-instruction sampling and Wine-version sweeps are not the next step. The
-11.22/11.23 comparison returned the same Player status three times per
-release. The next task is to review only upstream changes to ordinary loader
-and runtime behavior already documented in the startup record, then build an
-independent PE test only if that review identifies a concrete candidate.
-Security-related activity and system-module data remain out of scope.
+instruction sampling, Wine-version sweeps and further review of the
+11.22-to-11.23 diff are not justified by current evidence. The focused source
+review's memory-management candidate passed the same ordinary PE contract
+test on both releases; the observed Player sequence does not establish
+decommit/recommit. The next evidence gate is an application-provided, coarse
+startup diagnostic from an unchanged Player launch, if one is available
+without collecting protected data or changing baseline behavior. If no such
+diagnostic exists, stop adding startup probes until a new ordinary API
+failure is directly observed. Security-related activity and system-module
+data remain out of scope.
 
 ## AI development transparency
 

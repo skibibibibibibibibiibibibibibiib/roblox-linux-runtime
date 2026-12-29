@@ -28,6 +28,24 @@ and the Player did not progress toward an observed interface, graphics
 initialization, login or gameplay. The full controls and run table are in
 [STARTUP_COMPARISON.md](STARTUP_COMPARISON.md).
 
+## Wine 11.22 to 11.23 source review
+
+The focused review found one plausible API-family candidate in Wine's
+page-protection bookkeeping: upstream commit
+[`17e0faedd9b42bee30b256f9967e820fbe1e3f3c`](https://gitlab.winehq.org/wine/wine/-/commit/17e0faedd9b42bee30b256f9967e820fbe1e3f3c)
+and related commits changed decommit/recommit protection bookkeeping. An
+ordinary x64 PE exercised reserve, commit, `VirtualProtect`, decommit,
+recommit and `VirtualQuery`; it returned `0x000052A1` under both Wine 11.22
+and 11.23. It checks the documented requested protection after recommit and
+does not inspect the undefined `Protect` field while the page is reserved.
+The sanitized Player evidence contains successful `VirtualProtect` calls but
+does not establish decommit or recommit. The test therefore found neither a
+version-specific difference nor a supported connection to Roblox. Other
+reviewed loader/syscall changes also had no matching observed behavior. No
+Wine fix was justified, and Roblox was not rerun. The version-difference
+source review is closed; details and exact commits are in
+[STARTUP_COMPARISON.md](STARTUP_COMPARISON.md#focused-wine-1122-to-1123-source-review).
+
 ## Same-prefix comparison
 
 A minimal x64 PE launched in the same fresh Wine prefix through the same

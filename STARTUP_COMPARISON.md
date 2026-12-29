@@ -57,6 +57,84 @@ records still place the known failure before graphics initialization. No
 login or gameplay was reached. Do not test further Wine versions without a
 new, concrete hypothesis.
 
+## Focused Wine 11.22 to 11.23 source review
+
+The upstream diff was reviewed only for ordinary loader/runtime behavior
+overlapping the sanitized startup record. One memory-management cluster was
+a plausible test candidate: [`17e0faedd9b42bee30b256f9967e820fbe1e3f3c`](https://gitlab.winehq.org/wine/wine/-/commit/17e0faedd9b42bee30b256f9967e820fbe1e3f3c),
+with related page-protection bookkeeping commits
+[`571d2d4de775300a052a1a0b411aee90ec11fa4a`](https://gitlab.winehq.org/wine/wine/-/commit/571d2d4de775300a052a1a0b411aee90ec11fa4a),
+[`95660a2a299189a833ec59624a6dd307728f7ba3`](https://gitlab.winehq.org/wine/wine/-/commit/95660a2a299189a833ec59624a6dd307728f7ba3),
+[`ae05386f5cc5198a68ed94e3ee0449404e8bafea`](https://gitlab.winehq.org/wine/wine/-/commit/ae05386f5cc5198a68ed94e3ee0449404e8bafea),
+[`63c63c79b5643c856619ad3ea2a1c33905f36b13`](https://gitlab.winehq.org/wine/wine/-/commit/63c63c79b5643c856619ad3ea2a1c33905f36b13),
+and [`a50195ea52d7c03bb23510f9cd44eabe97d6a073`](https://gitlab.winehq.org/wine/wine/-/commit/a50195ea52d7c03bb23510f9cd44eabe97d6a073).
+The changes clear protection bookkeeping on decommit and initialize full
+protection values on commit. This overlaps the observed `VirtualProtect` /
+`NtProtectVirtualMemory` API family, but the sanitized Player evidence does
+not establish a `MEM_DECOMMIT` or recommit call.
+
+The ordinary x64 PE at
+[`tests/windows_memory_decommit_probe.c`](tests/windows_memory_decommit_probe.c)
+reserves two pages, commits one as read/write, changes it to read-only,
+decommits it, checks only that `VirtualQuery` reports `MEM_RESERVE`, commits
+again as read/write, and checks committed state and requested protection.
+It deliberately does not inspect `Protect` for a reserved page: Microsoft's
+`MEMORY_BASIC_INFORMATION` reference says that member is undefined in that
+state. The documented `VirtualFree` contract says decommit returns pages to
+reserved state, and `VirtualAlloc` commits a reserved range with the requested
+protection ([VirtualFree](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualfree),
+[VirtualAlloc](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc),
+[MEMORY_BASIC_INFORMATION](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-memory_basic_information)).
+
+The same PE ran through the status helper using separate fresh copy-on-write
+clones of the same prefix; the registry files matched byte-for-byte before
+launch. Both exact Wine builds returned the success sentinel:
+
+| Wine build | Windows PE exit status | Result |
+|---|---:|---|
+| 11.22, `9f8c4ae4d35c7ff4153267aba9618c026f5f5583` | `0x000052A1` | Documented sequence passed |
+| 11.23, `6a4bd25bb98dd0a840bef4a5ee8e8f4e07f3a987` | `0x000052A1` | Documented sequence passed |
+
+Both runs used the same PE, SHA-256
+`8efb969239f2e63198ef914d1ce45fac780fb587b056b9a7f98f030b760ab6c7`.
+
+This test found no reproducible API difference and no demonstrated defect.
+It also cannot connect this sequence to the Player. No Roblox rerun was
+performed because the candidate did not establish a different behavior or a
+credible connection to the recorded startup.
+
+Rebuild and run the test under an installed Wine build with:
+
+```sh
+make build/windows-memory-decommit-probe.exe build/process-status.exe
+WINE=/path/to/wine make startup-probe-test
+```
+
+For the two-version comparison, use a separate fresh prefix for each Wine
+build and invoke `tools/player_trace.py` with the PE as `--target`,
+`build/process-status.exe` as `--helper`, and `--wine-debug=-all`. The recorded
+run used `--target build/windows-memory-decommit-probe.exe` and returned the
+full Windows exit code through that helper.
+
+Other reviewed ordinary-runtime changes did not produce a candidate tied to
+the evidence: [`ed499039df0acfca5fb3551b11de09c7a348e2b6`](https://gitlab.winehq.org/wine/wine/-/commit/ed499039df0acfca5fb3551b11de09c7a348e2b6)
+factors the x86-64 syscall-opcode handler without changing its register/frame
+operations; the recorded `handle_syscall_opcode` lines are SEH diagnostics,
+not evidence of an API behavior change. The loader change
+[`f45ae241718fce3b8ca3d205ee5dba3a5855d148`](https://gitlab.winehq.org/wine/wine/-/commit/f45ae241718fce3b8ca3d205ee5dba3a5855d148)
+marks the host `ntdll.so` as `RTLD_NODELETE`; no observed loader unload or
+reinitialization event connects it to the Player. The wineboot registry-close
+fix [`db9ff3bea1432ca1793297101067d46bb51ec732`](https://gitlab.winehq.org/wine/wine/-/commit/db9ff3bea1432ca1793297101067d46bb51ec732)
+is prefix initialization, outside the Player attach. The unnamed-object path
+helper change [`673e09be718dbc55517872a325ddbaf12f56ea3f`](https://gitlab.winehq.org/wine/wine/-/commit/673e09be718dbc55517872a325ddbaf12f56ea3f)
+has no matching selected file/path event in the sanitized trace. Neither
+change provides a credible connection to this Player failure.
+Security-related source areas were excluded.
+
+The 11.22-to-11.23 version-difference investigation is closed. Do not pursue
+this page-protection candidate, run another Wine version sweep, or add more
+tracing without new direct evidence that changes the hypothesis.
+
 For a reproducible status-only run, build both source tags as above, make
 independent copy-on-write prefix clones from the same installed-player base,
 then run the following once for the PE control and three times for the Player
