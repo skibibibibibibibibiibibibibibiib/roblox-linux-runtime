@@ -147,6 +147,39 @@ assert "22222222" not in json.dumps(fls_value2_detail)
 assert "33333333" not in json.dumps(fls_value2_detail)
 assert module.render_relay_include("fls-value2") == "kernelbase.FlsGetValue2"
 
+module_handle_trace = trace.replace(
+    "0024:trace:seh:",
+    "0024:Call KERNEL32.GetModuleHandleExW(0000000000000002,L\\\"secret.dll\\\",0000000011111111)\n"
+    "0024:Ret KERNEL32.GetModuleHandleExW() retval=0000000000000001\n"
+    "0024:trace:seh:",
+)
+module_handle_detail = module.summarize_trace(module_handle_trace, "getmodulehandleex")
+assert module_handle_detail["observed_exports_by_category"]["module-handle"] == [
+    "GetModuleHandleExW"]
+assert module_handle_detail["safe_results_by_attach_phase"]["outer_attach_after_winsta"] == {
+    "GetModuleHandleExW": {"true": 1}}
+assert "11111111" not in json.dumps(module_handle_detail)
+assert module.render_relay_include("getmodulehandleex").endswith(
+    "kernel32.GetLastError;kernelbase.GetLastError")
+
+loadlibrary_trace = trace.replace(
+    "0024:trace:seh:",
+    "0024:Call KERNEL32.LoadLibraryExW(L\\\"secret.dll\\\",0000000000000000,0000000000000800)\n"
+    "0024:Ret KERNEL32.LoadLibraryExW() retval=0000000000000000\n"
+    "0024:Call KERNEL32.GetLastError(next-selected-after=LoadLibraryExW)\n"
+    "0024:Ret KERNEL32.GetLastError() result=last-error-0x0000007e\n"
+    "0024:trace:seh:",
+)
+loadlibrary_detail = module.summarize_trace(loadlibrary_trace, "loadlibraryex")
+assert loadlibrary_detail["observed_exports_by_category"]["module-loading"] == [
+    "LoadLibraryExW", "GetLastError"]
+assert loadlibrary_detail["safe_results_by_attach_phase"]["outer_attach_after_winsta"] == {
+    "LoadLibraryExW": {"null": 1}, "GetLastError": {"last-error-0x0000007e": 1}}
+assert "0000000000000800" not in json.dumps(loadlibrary_detail)
+assert "secret.dll" not in json.dumps(loadlibrary_detail)
+assert module.render_relay_include("loadlibraryex").endswith(
+    "kernel32.GetLastError;kernelbase.GetLastError")
+
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
     baseline = root / "baseline.json"

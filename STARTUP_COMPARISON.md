@@ -606,9 +606,36 @@ found no direct UCRT, MSVCRT, VCRuntime or CRT API-set imports in
 dynamic loads are outside that result. The DLL file in the FLS trace prefix
 matched the previously installed DLL and directly imports ordinary FLS,
 heap, loader and memory APIs from `KERNEL32.dll`. Import presence does not
-prove a call during attach. `GetModuleHandleExW` is directly imported but
-was not in prior allowlists; a minimal PE contract check is the next
-candidate before any targeted Player trace. The complete
+prove a call during attach.
+
+### Targeted loader controls
+
+The ordinary `windows-getmodulehandleex-probe.exe` control verified the
+documented [`GetModuleHandleExW`](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getmodulehandleexw) behavior for named
+lookup with reference-count increment, `UNCHANGED_REFCOUNT`, a null module
+name for the process executable, `FROM_ADDRESS`, the null output on failure,
+and the missing-module last-error `0x7e` (`ERROR_MOD_NOT_FOUND`). It returned
+its success sentinel
+under Wine 11.23. The matching Player ran once in a fresh copy-on-write
+prefix with only `GetModuleHandleExW` and `GetLastError` selected. The exit
+remained `0xC00000BB`, but no `GetModuleHandleExW` call appeared in the
+sanitized output. A matching ordinary PE produced five captured calls through
+the same profile, verifying the filter path. The Player trace also had two
+unassociated `GetLastError` Relay records, which were omitted; filtered Relay
+absence still does not prove no call through an unobserved route.
+
+The direct-import [`LoadLibraryExW`](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryexw) control verified a normal load, a
+`LOAD_LIBRARY_SEARCH_SYSTEM32` load (`0x00000800`), and a missing-module
+failure with `GetLastError()==0x7e` (`ERROR_MOD_NOT_FOUND`). Under the same Wine 11.23 build, a fresh
+Player prefix trace recorded three `LoadLibraryExW` calls before the WinSta
+callback. Each had `flags=0x00000800`, a non-null opaque module argument, a
+null file handle, and a non-null return. No failed call or paired error was
+observed. The Player still exited with `0xC00000BB`; no graphics or interface
+appeared. Module names and pointer values were omitted, so the trace does not
+identify which DLLs were loaded. These successful calls do not establish the
+cause of termination, and no Wine fix was justified.
+
+The complete
 `make startup-probe-test` target passed under the packaged Wine 11.23 build,
 including this PE and the existing independent startup probes.
 

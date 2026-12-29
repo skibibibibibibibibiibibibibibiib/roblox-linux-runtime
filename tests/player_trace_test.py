@@ -102,6 +102,48 @@ assert "result=non-null" in fls_value2_safe
 for private in ("11111111", "22222222", "33333333"):
     assert private not in fls_value2_safe
 
+module_handle_raw = r'''\
+0024:Call KERNEL32.GetModuleHandleExW(0000000000000000,L"Z:\\private\\secret-module.dll",0000000011111111)
+0024:Ret KERNEL32.GetModuleHandleExW() retval=0000000000000000
+0024:Call KERNEL32.GetLastError()
+0024:Ret KERNEL32.GetLastError() retval=000000000000007e
+0024:Call KERNELBASE.GetModuleHandleExW(0000000000000006,0000000022222222,0000000033333333)
+0024:Ret KERNELBASE.GetModuleHandleExW() retval=0000000000000001
+0024:Call KERNELBASE.GetLastError()
+0024:Ret KERNELBASE.GetLastError() retval=0000000000001234
+'''
+module_handle_safe = module.sanitize_trace_log(
+    module_handle_raw, "0024", "getmodulehandleex")
+assert "flags=0x00000000;module-argument=module-name;output-pointer=omitted" in module_handle_safe
+assert "flags=0x00000006;module-argument=address;output-pointer=omitted" in module_handle_safe
+assert "GetModuleHandleExW() result=false" in module_handle_safe
+assert "GetModuleHandleExW() result=true" in module_handle_safe
+assert "GetLastError() result=last-error-0x0000007e" in module_handle_safe
+assert "0000000000001234" not in module_handle_safe
+for private in ("secret-module.dll", "private", "11111111", "22222222", "33333333"):
+    assert private not in module_handle_safe
+assert compare.render_relay_include("getmodulehandleex") == (
+    "kernel32.GetModuleHandleExW;kernelbase.GetModuleHandleExW;"
+    "kernel32.GetLastError;kernelbase.GetLastError")
+
+loadlibrary_raw = r'''\
+0024:Call KERNEL32.LoadLibraryExW(L"Z:\\private\\secret-module.dll",0000000000000000,0000000000000800)
+0024:Ret KERNEL32.LoadLibraryExW() retval=0000000000000000
+0024:Call KERNEL32.GetLastError()
+0024:Ret KERNEL32.GetLastError() retval=000000000000007e
+'''
+loadlibrary_safe = module.sanitize_trace_log(
+    loadlibrary_raw, "0024", "loadlibraryex")
+assert "flags=0x00000800;module-argument=module-name;file-handle=null" in loadlibrary_safe
+assert "LoadLibraryExW() result=null" in loadlibrary_safe
+assert "GetLastError(next-selected-after=LoadLibraryExW)" in loadlibrary_safe
+assert "last-error-0x0000007e" in loadlibrary_safe
+for private in ("secret-module.dll", "0000000000000000"):
+    assert private not in loadlibrary_safe
+assert compare.render_relay_include("loadlibraryex") == (
+    "kernel32.LoadLibraryExW;kernelbase.LoadLibraryExW;"
+    "kernel32.GetLastError;kernelbase.GetLastError")
+
 detail = compare.summarize_trace(safe, "filesystem-metadata")
 assert detail["observed_exports_by_category"]["filesystem-metadata"] == [
     "CreateFileW", "GetFileAttributesW", "FindNextFileW"]

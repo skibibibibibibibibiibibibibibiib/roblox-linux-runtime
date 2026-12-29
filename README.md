@@ -59,9 +59,12 @@ An ordinary x64 parent/child PE confirms that a standard named-event startup
 handshake works under Wine 11.23, but the installer protocol is unknown and
 no connection to the Player's failure is established. No Player-generated
 runtime log or crash dump was present. The Player remains at
-`0xC00000BB`; no interface or graphics initialization was reached. Further
-startup probing is paused until a normal diagnostic or reliable public
-documentation identifies a specific ordinary API expectation.
+`0xC00000BB`; no interface or graphics initialization was reached. Later
+targeted checks of two directly imported loader APIs found no failure: the
+`GetModuleHandleExW` profile recorded no calls, and three observed
+`LoadLibraryExW` calls returned non-null. No next API is selected because the
+available evidence does not point to one; another trace needs a concrete
+ordinary failure cue and must avoid security-sensitive behavior.
 
 Bounded execution sampling was evaluated and rejected for this investigation.
 This CachyOS workspace exposes the perf-event policy setting
@@ -95,8 +98,14 @@ set imports in either `RobloxPlayerBeta.exe` or `RobloxPlayerBeta.dll`; this
 does not rule out transitive imports or dynamic loads. The matching
 `RobloxPlayerBeta.dll` does directly import ordinary FLS, heap, loader and
 memory APIs from `KERNEL32.dll`; import presence does not prove a call during
-attach. `GetModuleHandleExW` is one not-yet-tested loader import and is the
-next focused candidate. The full
+attach. The `GetModuleHandleExW` PE control passed, and the narrow Player
+trace recorded no calls to it; this does not prove the API was never called
+outside the observed Relay path. A separate narrow trace captured three
+`LoadLibraryExW` calls before WinSta, each using flags `0x800`
+(`LOAD_LIBRARY_SEARCH_SYSTEM32`), a non-null opaque module argument, a null
+file handle, and a non-null result. The Player exit stayed `0xC00000BB`.
+Names and pointers were omitted, so these successful loads do not identify
+which dependencies were involved. The full
 `make startup-probe-test` target passed under the packaged Wine 11.23 build.
 
 A local Wine 11.23 patch now exports `FlsGetValue2` from `kernelbase.dll` and
@@ -307,11 +316,13 @@ test on both releases; the observed Player sequence does not establish
 decommit/recommit. Existing installer output says the client did not signal
 startup, but does not name an API or protocol. A generic ordinary
 parent/child named-event handshake passes under Wine 11.23 and is not known to
-be the installer's protocol. Stop Player startup probing here. Do not add
-more API allowlists, instrumented traces, Wine-version sweeps or speculative
-shims. Resume only after an unchanged launch or reliable public documentation
-identifies an ordinary Windows API and expected result. Security-related
-activity and system-module data remain out of scope.
+be the installer's protocol. The later loader checks narrowed two ordinary
+APIs without finding a failure: `GetModuleHandleExW` was not captured in the
+selected attach interval, and three `LoadLibraryExW` calls succeeded. Loader
+names and pointer values were withheld. Do not add more API allowlists,
+Wine-version sweeps or speculative shims without a new evidence-backed
+candidate. Security-related activity and system-module data remain out of
+scope.
 
 ## AI development transparency
 

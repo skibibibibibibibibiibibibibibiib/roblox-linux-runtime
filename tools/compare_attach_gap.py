@@ -34,6 +34,12 @@ OMITTED_SUMMARY_RE = re.compile(
     r":record:omitted-summary phase=(outer_attach_before_winsta|inside_winsta_attach|"
     r"outer_attach_after_winsta) relay=(\d+) other=(\d+)$", re.IGNORECASE)
 PROFILE_CATEGORIES = {
+    "getmodulehandleex": {
+        "module-handle": ("GetModuleHandleExW", "GetLastError"),
+    },
+    "loadlibraryex": {
+        "module-loading": ("LoadLibraryExW", "GetLastError"),
+    },
     "fls-value2": {
         "fls-value2": ("FlsGetValue2",),
     },
@@ -87,7 +93,7 @@ PROFILE_CATEGORIES["registry-metadata"] = {
     ),
 }
 SAFE_RESULT_EXPORTS = {
-    "FlsGetValue2",
+    "FlsGetValue2", "GetModuleHandleExW", "LoadLibraryExW", "GetLastError",
     "HeapFree", "CreateFileW", "GetFileAttributesW", "GetFileAttributesExW",
     "FindFirstFileW", "FindFirstFileExW", "FindNextFileW", "FindClose",
     "GetFileInformationByHandle", "GetFileInformationByHandleEx", "GetFileSizeEx",
@@ -95,7 +101,7 @@ SAFE_RESULT_EXPORTS = {
     "RegQueryInfoKeyW", "RegCloseKey",
 }
 BOOL_RESULT_EXPORTS = {
-    "HeapFree", "GetFileAttributesExW", "FindNextFileW", "FindClose",
+    "HeapFree", "GetModuleHandleExW", "GetFileAttributesExW", "FindNextFileW", "FindClose",
     "GetFileInformationByHandle", "GetFileInformationByHandleEx", "GetFileSizeEx",
 }
 HANDLE_RESULT_EXPORTS = {"CreateFileW", "FindFirstFileW", "FindFirstFileExW"}
@@ -104,8 +110,10 @@ STATUS_RESULT_EXPORTS = {
     "RegOpenKeyW", "RegOpenKeyExW", "RegCreateKeyW", "RegCreateKeyExW",
     "RegQueryInfoKeyW", "RegCloseKey",
 }
+DWORD_RESULT_EXPORTS = {"GetLastError"}
+POINTER_RESULT_EXPORTS = {"FlsGetValue2", "LoadLibraryExW"}
 NOT_IN_SCOPE = (
-    "module names and LoadLibrary calls",
+    "module inventory and unselected module names/paths",
     "environment and process-identity APIs",
     "network, authentication, cryptography and debug/security APIs",
     "system-module information and protected decisions",
@@ -168,7 +176,8 @@ def _safe_result_label(api, line):
     label = re.search(
         r'\bresult=(true|false|other|unreported|null|non-null|handle-present|invalid-handle|'
         r'attributes-present|attributes-unavailable|status-success|'
-        r'status-0x[0-9a-f]{8}|omitted)\b', line, re.IGNORECASE)
+        r'status-0x[0-9a-f]{8}|last-error-none|last-error-0x[0-9a-f]{8}|omitted)\b',
+        line, re.IGNORECASE)
     if label:
         return label.group(1).lower()
     match = RELAY_RETURN_VALUE_RE.search(line)
@@ -183,6 +192,8 @@ def _safe_result_label(api, line):
         if value == 1:
             return "true"
         return "other"
+    if api in POINTER_RESULT_EXPORTS:
+        return "null" if value == 0 else "non-null"
     if api in HANDLE_RESULT_EXPORTS:
         return "invalid-handle" if value in (0xffffffff, 0xffffffffffffffff) else "handle-present"
     if api in ATTRIBUTE_RESULT_EXPORTS:
@@ -191,6 +202,8 @@ def _safe_result_label(api, line):
     if api in STATUS_RESULT_EXPORTS:
         value &= 0xffffffff
         return "status-success" if value == 0 else f"status-0x{value:08x}"
+    if api in DWORD_RESULT_EXPORTS:
+        return "last-error-none" if value == 0 else f"last-error-0x{value & 0xffffffff:08x}"
     return "omitted"
 
 

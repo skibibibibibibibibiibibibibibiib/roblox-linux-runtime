@@ -83,8 +83,26 @@ VCRuntime or CRT API-set imports in the Player EXE or `RobloxPlayerBeta.dll`.
 The `RobloxPlayerBeta.dll` bytes in the trace prefix match the earlier
 installed copy; that DLL directly imports ordinary FLS, heap, loader and
 memory APIs from `KERNEL32.dll`. Import presence alone does not establish a
-call during attach. `GetModuleHandleExW` is directly imported but was not in
-the previous targeted allowlists, so it is the next narrow loader candidate.
+call during attach. The `GetModuleHandleExW` PE control passed all selected
+documented cases: named lookup with reference increment, unchanged refcount,
+null-name process handle, from-address lookup, and missing-module failure
+with `GetLastError()==0x7e`. Its Player Relay profile recorded no
+`GetModuleHandleExW` calls in the observed attach interval. The test control
+shows that the profile can capture and redact the API, but missing Relay
+records alone do not prove that no other path called it.
+
+A separate fresh-prefix profile selected only `LoadLibraryExW` and the
+natural `GetLastError` follow-up. It recorded three calls before WinSta,
+each with flags `0x00000800`, an opaque non-null module argument, a null file
+handle, and a non-null return. No failed `LoadLibraryExW` call was observed,
+so there was no associated error status. Two unrelated `GetLastError` Relay
+records were omitted rather than attributed. The Player still exited with
+`0xC00000BB`; D3D11 and DXGI were not loaded. This confirms some system32
+search loads succeeded before WinSta but does not identify their names or
+establish that module loading caused the later termination. No Wine fix was
+justified. API flags and return classes are recorded in sanitized output;
+module names and pointer values are never written.
+
 No Wine shim was added. The PE and runner are available through `make
 ucrt-crt-startup-test` when the Wine CRT startup object and import archive
 paths are provided.
@@ -153,10 +171,11 @@ the parent launches the child, creates a named event, and waits while the
 child opens and signals the event. The child exits and the parent verifies
 its exit status. It returns the success sentinel `0x000053A1` under Wine
 11.23. This is a useful baseline for standard Win32 startup signaling, not
-evidence that Roblox uses a named event. No compatibility defect was found;
-the Player was not rerun. Further Player startup probing is paused until a
-normal diagnostic or public documentation identifies the missing signal's
-ordinary API and expected result.
+evidence that Roblox uses a named event. No compatibility defect was found in
+that test, and it did not identify the installer's signal mechanism.
+Subsequent targeted loader checks are recorded above; they also did not
+identify a failed API. The installer result therefore remains separate from
+the direct Player exit.
 
 ## Same-prefix comparison
 

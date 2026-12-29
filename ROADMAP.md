@@ -53,14 +53,14 @@ This is a working plan. Update it when tests establish new results.
 1. Keep the targeted `FlsGetValue2` and UCRT CRT-startup PE tests available;
    neither reproduces the Player's termination. Do not spend another pass on
    the FLS export absent new evidence.
-2. The next engineering step is to identify ordinary, non-security runtime
-   dependency behavior actually reached during the Player DLL attach. The
-   trace-matching Player DLL directly imports `GetModuleHandleExW`, which was
-   not in prior allowlists. First test its documented loader semantics with a
-   minimal PE; if that control passes, use at most one narrow Player trace and
-   require `0xC00000BB` parity. Import presence alone is not evidence that the
-   API was called or failed. Static imports do not expose transitive/dynamic
-   dependencies, so stop this lead if it yields no call or failure evidence.
+2. The `GetModuleHandleExW` and `LoadLibraryExW` loader checks are complete.
+   A control verified the first API, and the Player trace recorded no calls;
+   the second API produced three successful `LOAD_LIBRARY_SEARCH_SYSTEM32`
+   calls before WinSta. No loader failure or causal issue was established.
+   Avoid another loader profile without new evidence. The next task is to
+   identify a specific ordinary API failure from existing startup behavior
+   before building another control; successful import/load results are not
+   evidence of the termination cause.
 3. Reopen compatibility work only if Roblox documents a supported Linux/Wine
    path, or a naturally emitted non-sensitive diagnostic identifies an
    ordinary Windows API and result that can be compared against a reliable

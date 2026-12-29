@@ -44,7 +44,7 @@ test: all $(BUILD)/runtime-test $(BUILD)/win32-sync-test
 	python3 tests/startup_probe_scope_test.py
 
 # Build a real PE test and a reference Windows forwarding DLL using LLVM.
-windows-tests: $(BUILD)/windows-sync.exe $(BUILD)/compatwin.dll $(BUILD)/windows-memory-decommit-probe.exe $(BUILD)/windows-startup-handshake-parent.exe $(BUILD)/windows-startup-handshake-child.exe $(BUILD)/windows-ucrt-runtime-probe.exe $(BUILD)/windows-fls-value2-probe.exe $(BUILD)/windows-fls-value2-attach-probe.exe
+windows-tests: $(BUILD)/windows-sync.exe $(BUILD)/compatwin.dll $(BUILD)/windows-memory-decommit-probe.exe $(BUILD)/windows-startup-handshake-parent.exe $(BUILD)/windows-startup-handshake-child.exe $(BUILD)/windows-ucrt-runtime-probe.exe $(BUILD)/windows-fls-value2-probe.exe $(BUILD)/windows-fls-value2-attach-probe.exe $(BUILD)/windows-getmodulehandleex-probe.exe $(BUILD)/windows-loadlibraryex-probe.exe
 
 $(BUILD)/compatwin.lib: tests/compatwin.def | $(BUILD)
 	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@
@@ -271,9 +271,35 @@ $(BUILD)/windows-fls-value2-attach-probe.exe: tests/windows_fls_value2_attach_pr
 	$(CLANG) --target=x86_64-pc-windows-msvc -O0 -ffreestanding -fno-stack-protector -DATTACH_PROBE_EXE -c $< -o $(BUILD)/windows-fls-value2-attach-exe.obj
 	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $(BUILD)/windows-fls-value2-attach-exe.obj $(BUILD)/fls-value2-attach-kernel32.lib
 
+$(BUILD)/getmodulehandleex-kernel32.lib: tests/getmodulehandleex_kernel32.def | $(BUILD)
+	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@
+
+$(BUILD)/windows-getmodulehandleex-probe.obj: tests/windows_getmodulehandleex_probe.c | $(BUILD)
+	$(CLANG) --target=x86_64-pc-windows-msvc -O0 -ffreestanding -fno-stack-protector -c $< -o $@
+
+$(BUILD)/windows-getmodulehandleex-probe.exe: $(BUILD)/windows-getmodulehandleex-probe.obj $(BUILD)/getmodulehandleex-kernel32.lib
+	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
+
+$(BUILD)/loadlibraryex-kernel32.lib: tests/loadlibraryex_kernel32.def | $(BUILD)
+	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@
+
+$(BUILD)/windows-loadlibraryex-probe.obj: tests/windows_loadlibraryex_probe.c | $(BUILD)
+	$(CLANG) --target=x86_64-pc-windows-msvc -O0 -ffreestanding -fno-stack-protector -c $< -o $@
+
+$(BUILD)/windows-loadlibraryex-probe.exe: $(BUILD)/windows-loadlibraryex-probe.obj $(BUILD)/loadlibraryex-kernel32.lib
+	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
+
 .PHONY: fls-value2-test
 fls-value2-test: $(BUILD)/windows-fls-value2-probe.exe $(BUILD)/windows-fls-value2-attach-probe.exe
 	python3 tests/wine_fls_value2.py
+
+.PHONY: getmodulehandleex-test
+getmodulehandleex-test: $(BUILD)/windows-getmodulehandleex-probe.exe
+	python3 tests/wine_getmodulehandleex.py
+
+.PHONY: loadlibraryex-test
+loadlibraryex-test: $(BUILD)/windows-loadlibraryex-probe.exe
+	python3 tests/wine_loadlibraryex.py
 
 $(BUILD)/fls-kernel32.lib: tests/fls_kernel32.def | $(BUILD)
 	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@

@@ -21,13 +21,14 @@ RELAY_RECORD_RE = re.compile(
     r'(?P<arguments>.*)$', re.IGNORECASE)
 RELAY_RETURN_VALUE_RE = re.compile(r'\bretval=([0-9a-fA-F]+)\b', re.IGNORECASE)
 BOOL_RETURN_EXPORTS = {
-    "flsfree", "flssetvalue", "heapfree", "virtualprotect",
+    "flsfree", "flssetvalue", "getmodulehandleexw", "heapfree", "virtualprotect",
     "findclose", "findnextfilew", "getfileattributesexw",
     "getfileinformationbyhandle", "getfileinformationbyhandleex", "getfilesizeex",
 }
 HANDLE_RETURN_EXPORTS = {"createfilew", "findfirstfilew", "findfirstfileexw"}
 ATTRIBUTE_RETURN_EXPORTS = {"getfileattributesw"}
-POINTER_RETURN_EXPORTS = {"flsgetvalue2"}
+POINTER_RETURN_EXPORTS = {"flsgetvalue2", "loadlibraryexw"}
+DWORD_RETURN_EXPORTS = {"getlasterror"}
 STATUS_RETURN_EXPORTS = {
     "regclosekey", "regcreatekeyw", "regcreatekeyexw", "regopenkeyw",
     "regopenkeyexw", "regqueryinfokeyw",
@@ -111,10 +112,49 @@ def _relay_result(export, line):
         return "attributes-unavailable" if value in invalid_values else "attributes-present"
     if name in POINTER_RETURN_EXPORTS:
         return "null" if value == 0 else "non-null"
+    if name in DWORD_RETURN_EXPORTS:
+        value &= 0xffffffff
+        return "last-error-none" if value == 0 else f"last-error-0x{value:08x}"
     if name in STATUS_RETURN_EXPORTS:
         value &= 0xffffffff
         return "status-success" if value == 0 else f"status-0x{value:08x}"
     return "omitted"
+
+
+def _relay_safe_arguments(export, line):
+    """Reduce selected loader arguments to flags and non-identifying kinds."""
+    name = export.rsplit(".", 1)[-1].lower()
+
+    def argument_kind(value):
+        value = value.strip()
+        if value.upper() in ("NULL", "0", "0X0") or \
+                re.fullmatch(r"0{1,16}", value, re.IGNORECASE):
+            return "null"
+        if value.startswith(('L"', '"')):
+            return "module-name"
+        return "non-null-value"
+
+    if name == "getmodulehandleexw":
+        match = re.search(
+            r'\(\s*(?:0x)?([0-9a-f]{1,16})\s*,\s*(L"(?:[^"\\\\]|\\\\.)*"|[^,]+?)\s*,',
+            line, re.IGNORECASE)
+        if not match:
+            return "flags=unparsed;module-argument=unparsed;output-pointer=omitted"
+        flags = int(match.group(1), 16) & 0xffffffff
+        module_kind = "address" if flags & 0x4 else argument_kind(match.group(2))
+        return (f"flags=0x{flags:08x};module-argument={module_kind};"
+                "output-pointer=omitted")
+
+    if name == "loadlibraryexw":
+        match = re.search(
+            r'\(\s*(L"(?:[^"\\\\]|\\\\.)*"|[^,]+?)\s*,\s*([^,]+?)\s*,\s*(?:0x)?([0-9a-f]{1,16})\s*\)',
+            line, re.IGNORECASE)
+        if not match:
+            return "flags=unparsed;module-argument=unparsed;file-handle=unparsed"
+        flags = int(match.group(3), 16) & 0xffffffff
+        return (f"flags=0x{flags:08x};module-argument={argument_kind(match.group(1))};"
+                f"file-handle={argument_kind(match.group(2))}")
+    return "<arguments omitted>"
 
 
 def attach_start_pattern(module_name):
@@ -136,6 +176,8 @@ def sanitize_trace_log(raw, target_thread, relay_profile="historical"):
             "outer_attach_after_winsta")
     }
     phase = "outer_attach_before_winsta"
+    pending_last_error_api = None
+    getlasterror_return_pending = False
     for line in raw.splitlines():
         if re.match(r'^windows_exit_code=0x[0-9a-fA-F]{8}$', line):
             output.append(line.lower())
@@ -147,16 +189,41 @@ def sanitize_trace_log(raw, target_thread, relay_profile="historical"):
         relay = RELAY_RECORD_RE.match(line)
         if relay:
             export = relay.group("export")
-            if export.rsplit(".", 1)[-1].lower() not in allowlisted:
+            export_name = export.rsplit(".", 1)[-1].lower()
+            if export_name not in allowlisted:
                 omitted[phase]["relay"] += 1
                 continue
             if relay.group("kind").lower() == "call":
+                if export_name == "getlasterror":
+                    if not pending_last_error_api:
+                        omitted[phase]["relay"] += 1
+                        continue
+                    error_after = pending_last_error_api
+                    pending_last_error_api = None
+                    getlasterror_return_pending = True
+                    output.append(
+                        f"{safe_thread}:trace:relay:Call {export}"
+                        f"(next-selected-after={error_after})")
+                    continue
+                elif export_name in ("getmodulehandleexw", "loadlibraryexw"):
+                    pending_last_error_api = None
+                    getlasterror_return_pending = False
                 output.append(
-                    f"{safe_thread}:trace:relay:Call {export}(<arguments omitted>)")
+                    f"{safe_thread}:trace:relay:Call {export}"
+                    f"({_relay_safe_arguments(export, line)})")
             else:
+                if export_name == "getlasterror" and not getlasterror_return_pending:
+                    omitted[phase]["relay"] += 1
+                    continue
                 result = _relay_result(export, line)
                 output.append(
                     f"{safe_thread}:trace:relay:Ret {export}() result={result}")
+                if export_name == "getmodulehandleexw" and result == "false":
+                    pending_last_error_api = "GetModuleHandleExW"
+                elif export_name == "loadlibraryexw" and result == "null":
+                    pending_last_error_api = "LoadLibraryExW"
+                elif export_name == "getlasterror":
+                    getlasterror_return_pending = False
             continue
         if re.match(r'^[0-9a-f]{4}:trace:relay:load_list\b', line, re.IGNORECASE):
             continue
@@ -230,7 +297,7 @@ def main():
     parser.add_argument("--wine-debug", default="+module,+seh")
     parser.add_argument("--relay-profile", choices=(
         "historical", "memory", "runtime", "filesystem-metadata", "registry-metadata",
-        "fls-value2"),
+        "fls-value2", "getmodulehandleex", "loadlibraryex"),
         default="historical", help="second-layer allowlist for safe Relay records")
     parser.add_argument(
         "--attach-marker-name", default="RobloxPlayerBeta.dll",
