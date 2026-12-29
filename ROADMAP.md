@@ -28,20 +28,23 @@ This is a working plan. Update it when tests establish new results.
   reserve, commit, protect, decommit, recommit and query on both Wine builds;
   the Player evidence does not establish that sequence. No cause or fix was
   identified.
+- Existing official installer logs report `InstallerFailedToLaunchClient`
+  after about 99 seconds without a startup signal. They name no API or signal
+  mechanism. A small ordinary parent/child PE completed a named-event
+  handshake under Wine 11.23; this is not known to be the installer protocol.
 
 ## Next
 
-1. Check whether an unchanged Player baseline launch already produced an
-   application-provided, coarse startup diagnostic (for example, an ordinary
-   initialization stage/error record). Keep this to existing diagnostic
-   output, redact local paths, and exclude protected/security details. Do not
-   add another API allowlist, inspect code, or repeat the Wine version sweep.
-   If there is no such signal, pause Player startup probing until new direct
-   evidence identifies an ordinary Windows API behavior to reproduce.
+1. Pause Player startup probing. Resume only if a future unchanged launch
+   naturally emits an ordinary application/runtime diagnostic, or reliable
+   public documentation identifies the startup signal and its expected Win32
+   API behavior. The current installer message is too coarse to justify
+   another API probe or compatibility change.
 
 The 11.22-to-11.23 source-difference route is closed. The FLS missing-export
-lookup, Wine hard-error stub, and memory-management source changes remain
-unlinked to the Player's decision.
+lookup, Wine hard-error stub, memory-management source changes, and installer
+registry warning remain unlinked to the Player's decision. No graphics
+initialization, login or gameplay has been verified.
 
 The architecture and licensing review of TuxBlox, Quadra and Rosemary is
 recorded in [upstream project review](docs/upstream-project-review.md). No

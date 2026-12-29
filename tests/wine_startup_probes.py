@@ -49,6 +49,27 @@ with tempfile.TemporaryDirectory(prefix="cr-startup-probes-") as directory:
         raise SystemExit(
             "Memory decommit/recommit probe failed; expected the documented "+
             f"protection sentinel, got Unix status {memory.returncode}")
+    handshake_env = dict(env)
+    parent_path = root / "build/windows-startup-handshake-parent.exe"
+    child_path = root / "build/windows-startup-handshake-child.exe"
+    handshake_env["CR_PLAYER_EXE"] = (
+        "Z:" + str(parent_path).replace("/", "\\"))
+    handshake_env["CR_STARTUP_HANDSHAKE_CHILD"] = (
+        "Z:" + str(child_path).replace("/", "\\"))
+    handshake = subprocess.run(
+        [wine, str(root / "build/process-status.exe")],
+        cwd=root / "build", env=handshake_env, timeout=120,
+        capture_output=True, text=True)
+    handshake_status = re.search(
+        r"windows_exit_code=0x([0-9a-fA-F]{8})", handshake.stdout)
+    if handshake.returncode or "created_pid=0x" not in handshake.stdout or \
+            not handshake_status or int(handshake_status.group(1), 16) != 0x53A1:
+        observed = handshake_status.group(1).lower() if handshake_status else "missing"
+        created = "yes" if "created_pid=0x" in handshake.stdout else "no"
+        raise SystemExit(
+            "Ordinary parent/child startup signal failed; expected Windows "
+            f"0x000053a1, got {observed}; child creation observed={created}; "
+            f"helper Unix status={handshake.returncode}")
     registry = subprocess.run(
         [wine, str(root / "build/windows-registry-metadata-probe.exe")],
         cwd=root / "build", env=env, timeout=120)
@@ -80,7 +101,8 @@ with tempfile.TemporaryDirectory(prefix="cr-startup-probes-") as directory:
     print(f"PASS: ordinary PE entry point ran; FlsGetValue2 export {export}; "
           f"last error {last_error}; ordinary FLS operations passed; "
           f"DLL-attach lookup completed with export {attach_observation}; "
-          "memory decommit/recommit protection and registry key "
+          "memory decommit/recommit protection, ordinary child-process "
+          "named-event startup handshake and registry key "
           "open/create/metadata/close and missing-key probes passed "
           "without reading values")
     print(f"NtRaiseHardError returned 0x{status.group(1).lower()}")

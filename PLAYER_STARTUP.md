@@ -46,6 +46,28 @@ Wine fix was justified, and Roblox was not rerun. The version-difference
 source review is closed; details and exact commits are in
 [STARTUP_COMPARISON.md](STARTUP_COMPARISON.md#focused-wine-1122-to-1123-source-review).
 
+## Existing installer diagnostic
+
+The existing Wine-only prefix already contained two official installer logs
+from unchanged installation/launch attempts under Wine 11.23. Both report
+`InstallerFailedToLaunchClient`: the client did not signal startup after
+about 99 seconds. They also contain a warning that a local registry version
+GUID could not be read, but the installer log does not tie that warning to
+the missing startup signal. It provides no failed Windows API name, API
+return status, or description of the signal mechanism. No Player-generated
+runtime log or crash dump was present. The later direct Player tests report
+`0xC00000BB` but do not reach observed graphics initialization.
+
+A minimal ordinary x64 parent/child PE now validates one standard pattern:
+the parent launches the child, creates a named event, and waits while the
+child opens and signals the event. The child exits and the parent verifies
+its exit status. It returns the success sentinel `0x000053A1` under Wine
+11.23. This is a useful baseline for standard Win32 startup signaling, not
+evidence that Roblox uses a named event. No compatibility defect was found;
+the Player was not rerun. Further Player startup probing is paused until a
+normal diagnostic or public documentation identifies the missing signal's
+ordinary API and expected result.
+
 ## Same-prefix comparison
 
 A minimal x64 PE launched in the same fresh Wine prefix through the same

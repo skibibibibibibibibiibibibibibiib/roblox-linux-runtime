@@ -30,10 +30,20 @@ observed startup behavior. A small ordinary x64 memory-management PE passed
 the documented reserve/commit/protect/decommit/recommit/query sequence on
 both builds; the Player trace does not establish that sequence. No Wine fix
 was justified and Roblox was not rerun. The version-difference route is
-closed. The next evidence gate is to check for an existing coarse
+closed. The next evidence gate was to check for an existing coarse
 application-provided startup diagnostic, without collecting protected data
 or adding more API tracing. See
 [the source review](STARTUP_COMPARISON.md#focused-wine-1122-to-1123-source-review).
+
+That diagnostic check found two existing installer logs reporting
+`InstallerFailedToLaunchClient`: the client did not signal startup after
+roughly 99 seconds. They do not identify the signal mechanism or a failing
+Windows API. A new ordinary parent/child PE verifies `CreateProcessW` plus a
+named-event startup handshake under Wine 11.23, but there is no evidence this
+is the installer's protocol. The test passes and no compatibility defect was
+reproduced. Further Player probing is paused until a specific ordinary API
+expectation becomes observable. See
+[the installer diagnostic and PE control](STARTUP_COMPARISON.md#existing-installer-startup-diagnostic).
 
 Two additional allowlisted relay traces in copy-on-write prefixes retained
 the same `STATUS_NOT_SUPPORTED` exit. They captured memory, FLS, locale/text

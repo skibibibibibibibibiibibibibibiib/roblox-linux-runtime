@@ -26,6 +26,8 @@ does not replace Wine's kernel32 or automatically intercept application calls.
 | Diagnostics | Execution sampling | Not used | `perf` is absent; general samples may contain instruction pointers/callchains, while aggregate counters cannot identify Windows API boundaries; no sampled Player status was measured |
 | Diagnostics | Wine release/source comparison | Completed | Vanilla upstream 11.22 and 11.23 builds; identical ordinary PE sentinel; unchanged Player returned `0xC00000BB` in 3/3 runs on each; focused loader/runtime source review found no credible cause |
 | Memory | VirtualAlloc, VirtualFree, VirtualProtect, VirtualQuery | Wine | Ordinary x64 PE exercised reserve/commit/protect/decommit/recommit/query and returned `0x52A1` under Wine 11.22 and 11.23; no version difference reproduced |
+| Process startup signaling | CreateProcessW, CreateEventW, OpenEventW, SetEvent, WaitForSingleObject | Wine | Ordinary x64 parent/child PE completed a named-event startup handshake and verified child exit under Wine 11.23; installer protocol remains unknown |
+| Roblox installer startup | Installer client startup hand-off | Fails | Two existing Wine 11.23 installer logs say `InstallerFailedToLaunchClient` after about 99 seconds; no API or signal mechanism identified |
 | Graphics, audio, input | Wine facilities | Delegated | No project-specific tests yet |
 | Roblox Player | Startup | Fails | Three fresh-prefix runs each under upstream Wine 11.22 and 11.23 source builds returned `0xC00000BB`; focused source review and ordinary memory PE found no relevant version difference; no Player attach return or graphics load is established |
 | Roblox Player | Login and gameplay | Untested | No successful Player startup |

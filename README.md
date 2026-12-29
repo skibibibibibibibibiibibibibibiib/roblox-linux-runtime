@@ -52,6 +52,17 @@ but no evidence of that decommit/recommit sequence. No Wine fix was made and
 the Player was not rerun. That version-difference lead is closed; see the
 [source review and PE result](STARTUP_COMPARISON.md#focused-wine-1122-to-1123-source-review).
 
+Two existing official installer logs also provide a coarse startup result:
+both report `InstallerFailedToLaunchClient` after waiting about 99 seconds
+for a startup signal. They name no failed Windows API or signal mechanism.
+An ordinary x64 parent/child PE confirms that a standard named-event startup
+handshake works under Wine 11.23, but the installer protocol is unknown and
+no connection to the Player's failure is established. No Player-generated
+runtime log or crash dump was present. The Player remains at
+`0xC00000BB`; no interface or graphics initialization was reached. Further
+startup probing is paused until a normal diagnostic or reliable public
+documentation identifies a specific ordinary API expectation.
+
 Bounded execution sampling was evaluated and rejected for this investigation.
 This CachyOS workspace exposes the perf-event policy setting
 `perf_event_paranoid=2`, but has no `perf`, `bpftrace`, `trace-cmd` or
@@ -231,12 +242,14 @@ instruction sampling, Wine-version sweeps and further review of the
 11.22-to-11.23 diff are not justified by current evidence. The focused source
 review's memory-management candidate passed the same ordinary PE contract
 test on both releases; the observed Player sequence does not establish
-decommit/recommit. The next evidence gate is an application-provided, coarse
-startup diagnostic from an unchanged Player launch, if one is available
-without collecting protected data or changing baseline behavior. If no such
-diagnostic exists, stop adding startup probes until a new ordinary API
-failure is directly observed. Security-related activity and system-module
-data remain out of scope.
+decommit/recommit. Existing installer output says the client did not signal
+startup, but does not name an API or protocol. A generic ordinary
+parent/child named-event handshake passes under Wine 11.23 and is not known to
+be the installer's protocol. Stop Player startup probing here. Do not add
+more API allowlists, instrumented traces, Wine-version sweeps or speculative
+shims. Resume only after an unchanged launch or reliable public documentation
+identifies an ordinary Windows API and expected result. Security-related
+activity and system-module data remain out of scope.
 
 ## AI development transparency
 

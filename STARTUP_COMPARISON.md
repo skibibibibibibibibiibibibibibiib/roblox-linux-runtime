@@ -135,6 +135,48 @@ The 11.22-to-11.23 version-difference investigation is closed. Do not pursue
 this page-protection candidate, run another Wine version sweep, or add more
 tracing without new direct evidence that changes the hypothesis.
 
+## Existing installer startup diagnostic
+
+The previously existing Wine-only prefix records were checked for ordinary
+Roblox log files, crash dumps and installer output; no new Wine tracing was
+enabled for this review. Two
+distinct logs produced by the official installer were present. Both identify
+Wine 11.23 and contain the installer warning `Failed to read version GUID
+from local registry`, followed by the application-provided critical message
+`InstallerFailedToLaunchClient`: the client did not signal startup. The two
+watchdog intervals were approximately 99.1 and 97.7 seconds. Paths and other
+arguments are not retained here. The registry warning is not established as
+the cause; the log names no failed API, return status or signal mechanism.
+
+No Player-generated runtime log or crash dump was present in the inspected
+prefixes. The later status-only Wine comparisons independently show that the
+Player process was created and exited with `0xC00000BB` before graphics
+initialization. Existing Wine loader/SEH summaries are instrumentation output,
+not an application-provided explanation.
+
+To test one ordinary, documented startup-signalling pattern without assuming
+it is Roblox's protocol, the new parent/child PE pair in
+[`tests/windows_startup_handshake.c`](tests/windows_startup_handshake.c)
+uses `CreateProcessW`, a named event created by the parent and opened/signaled
+by the child, then waits for that event and the child's exit. Under Wine 11.23
+the parent returned `0x000053A1`, its success sentinel. This verifies that
+basic Win32 process creation and named-event signalling work in this control.
+The probe follows the documented [CreateProcessW](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw),
+[CreateEventW](https://learn.microsoft.com/en-us/windows/desktop/api/synchapi/nf-synchapi-createeventw),
+[OpenEventW](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-openeventw),
+[SetEvent](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-setevent),
+and [WaitForSingleObject](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobject)
+contracts.
+It does not reproduce the installer's unidentified signal mechanism and does
+not establish why the Player failed to signal. No Player launch was repeated.
+
+No API incompatibility was reproduced. Further Player startup probing is
+paused: do not infer a registry or event defect from this message or add more
+tracing. Resume only if an unchanged launch or reliable public documentation
+identifies an ordinary API and its expected result. The installer diagnostic
+is useful for locating the failure at its startup hand-off, but it does not
+move the Player toward its interface.
+
 For a reproducible status-only run, build both source tags as above, make
 independent copy-on-write prefix clones from the same installed-player base,
 then run the following once for the PE control and three times for the Player
