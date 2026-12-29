@@ -1,0 +1,47 @@
+From: Roblox Linux Runtime project
+Subject: [PATCH] kernelbase: export FlsGetValue2 without changing LastError
+
+Base: Wine 11.23 (6a4bd25bb98dd0a840bef4a5ee8e8f4e07f3a987)
+License: Wine source remains LGPL-2.1-or-later.
+
+diff --git a/dlls/kernel32/kernel32.spec b/dlls/kernel32/kernel32.spec
+--- a/dlls/kernel32/kernel32.spec
++++ b/dlls/kernel32/kernel32.spec
+@@ -526,2 +526,3 @@
+ @ stdcall -import FlsGetValue(long)
++@ stdcall -import FlsGetValue2(long)
+ @ stdcall -import FlsSetValue(long ptr)
+diff --git a/dlls/kernelbase/kernelbase.spec b/dlls/kernelbase/kernelbase.spec
+--- a/dlls/kernelbase/kernelbase.spec
++++ b/dlls/kernelbase/kernelbase.spec
+@@ -390,2 +390,3 @@
+ @ stdcall FlsGetValue(long)
++@ stdcall FlsGetValue2(long)
+ @ stdcall FlsSetValue(long ptr)
+diff --git a/dlls/kernelbase/thread.c b/dlls/kernelbase/thread.c
+--- a/dlls/kernelbase/thread.c
++++ b/dlls/kernelbase/thread.c
+@@ -1270,2 +1270,14 @@
+     return data;
+ }
++
++
++/***********************************************************************
++ *           FlsGetValue2   (kernelbase.@)
++ */
++PVOID WINAPI DECLSPEC_HOTPATCH FlsGetValue2( DWORD index )
++{
++    void *data;
++
++    if (RtlFlsGetValue( index, &data ) != STATUS_SUCCESS) return NULL;
++    return data;
++}
++
++
+diff --git a/include/fibersapi.h b/include/fibersapi.h
+--- a/include/fibersapi.h
++++ b/include/fibersapi.h
+@@ -30,2 +30,3 @@
+ WINBASEAPI void *WINAPI FlsGetValue(DWORD);
++WINBASEAPI void *WINAPI FlsGetValue2(DWORD);
+ WINBASEAPI BOOL  WINAPI FlsSetValue(DWORD,void*);

@@ -87,7 +87,17 @@ allowlist. A separate x64 PE importing UCRT `malloc`, `memcpy`, `strlen` and
 This rules out a simple failure to load those CRT modules or resolve those
 four imports. It does not test the full CRT startup path and does not explain
 the Player's termination. The full `make startup-probe-test` target passed
-under the packaged Wine 11.23 build. No graphics or interface appeared.
+under the packaged Wine 11.23 build.
+
+A local Wine 11.23 patch now exports `FlsGetValue2` from `kernelbase.dll` and
+forwards it from `kernel32.dll`. The independent FLS PE fails on unmodified
+Wine because the export is absent, then passes on the patched build while
+checking empty and populated FLS slots and `LastError` preservation. The
+patched Player trace no longer records the prior missing-export warning, but
+the process still exits with `0xC00000BB`; whether the Player called the
+function is unverified. No graphics or interface appeared. This removes one
+concrete API gap without establishing it as the startup cause. The patch and its
+licensing basis are recorded in [Wine integration patch notes](docs/wine-integration-patch.md).
 
 The [`Wine syscall summarizer`](tools/summarize_syscalls.py) extracts selected
 syscall names and results without reporting pointer arguments. The
@@ -145,6 +155,7 @@ evidence gate.
 | Hardware test | A 120-second synthetic run passed fullscreen, resizing, focus, input messages, multiple windows and bridge checks |
 | Official Player | Installer downloaded the Player, but startup failed with the status above |
 | UCRT import path | Focused PE passed under custom Wine 11.23; target-thread `msvcrt.dll` and `ucrtbase.dll` loads observed, no allowlisted CRT load failure |
+| FLS `FlsGetValue2` | Local Wine 11.23 patch and PE regression pass; Player resolves export but retains `0xC00000BB` |
 
 The hardware run used CachyOS/Arch and an NVIDIA driver reporting 620.85.02.
 Input counts may include synthetic events. The graphics test is a simple

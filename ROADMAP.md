@@ -37,13 +37,20 @@ This is a working plan. Update it when tests establish new results.
   independent x64 PE resolved UCRT `malloc`, `memcpy`, `strlen`, and `free`.
   This clears only basic module/import resolution; normal CRT startup remains
   untested and no Player cause was found.
+- A local Wine 11.23 patch adds the `FlsGetValue2` export and `kernel32`
+  forwarder, with an ordinary x64 PE checking FLS values and preserved
+  `LastError`. The patched Player trace no longer records the prior
+  missing-export warning, but still exits with `0xC00000BB`; whether the
+  Player called the API is unverified.
 
 ## Next
 
-1. Keep the existing Wine integration and test suite maintained. Do not add
-   more tracing or compatibility shims based only on the unresolved Player
-   exit. The basic CRT module/import path is no longer a useful lead; return
-   to it only if a concrete startup diagnostic identifies a CRT contract.
+1. Keep the targeted `FlsGetValue2` regression test and patch available for
+   Wine builds. The patched trace no longer logs the missing export, but the
+   Player retains its failure and the call itself is unconfirmed. The next
+   Player-specific step is a single API-only trace to determine whether the
+   export is called, requiring the baseline exit to remain unchanged; stop
+   that lead if the result offers no new evidence.
 2. Reopen compatibility work only if Roblox documents a supported Linux/Wine
    path, or a naturally emitted non-sensitive diagnostic identifies an
    ordinary Windows API and result that can be compared against a reliable

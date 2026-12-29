@@ -1,0 +1,10 @@
+LIBRARY kernel32.dll
+EXPORTS
+    GetModuleHandleW
+    GetProcAddress
+    FlsAlloc
+    FlsSetValue
+    FlsFree
+    GetLastError
+    SetLastError
+    ExitProcess

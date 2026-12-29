@@ -600,6 +600,27 @@ UCRT behavior to the Player's self-termination. The complete
 `make startup-probe-test` target passed under the packaged Wine 11.23 build,
 including this PE and the existing independent startup probes.
 
+### `FlsGetValue2` export patch
+
+The Player's earlier loader trace showed Wine 11.23 could not resolve
+`FlsGetValue2` from `kernelbase.dll`. A local patch against Wine commit
+`6a4bd25bb98dd0a840bef4a5ee8e8f4e07f3a987` adds the function using the
+existing `RtlFlsGetValue` path, exports it from `kernelbase`, forwards it
+from `kernel32`, and declares it in `fibersapi.h`. Its intended distinction
+from `FlsGetValue` is preserving `LastError`; the public sources and the
+limits of that contract are in [the patch notes](docs/wine-integration-patch.md).
+
+`windows-fls-value2-probe.exe` looks up the function in both modules, checks
+empty and populated FLS slots, and verifies a sentinel `LastError` remains
+unchanged. Unmodified Wine 11.23 fails at the missing export (Unix low byte
+`0x21`); the locally rebuilt modules pass with the expected `0x41` sentinel.
+The unchanged Player was run once with the patched Wine build. The sanitized
+trace no longer recorded the missing-export warning, while the process exit
+remained `0xC00000BB`. This does not confirm that the Player called the
+export. No D3D11/DXGI load or interface appeared. The absent export is a
+concrete compatibility gap, but this run does not establish its relation to
+the Player's startup failure.
+
 The Player and the startup probe both loaded the shared core modules. The
 Player also caused Wine to log a lookup for `FlsGetValue2` in
 `kernelbase.dll` that returned “not found”. The independent FLS executable

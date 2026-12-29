@@ -79,6 +79,44 @@ does it explain `0xC00000BB`. No Wine shim was added. The new filtered summary
 fields are covered by `tests/player_trace_test.py`; the PE is included in
 `make windows-tests` and `make startup-probe-test`.
 
+## `FlsGetValue2` compatibility check
+
+The earlier sanitized attach trace showed a `FlsGetValue2` lookup in
+`kernelbase.dll` failing during Player attach. Wine 11.23's `FlsGetValue`
+implementation calls `RtlFlsGetValue` and clears `LastError` on success. A
+public C++ standards proposal describes `FlsGetValue2` on Windows 11 24H2+
+as the FLS read that leaves `LastError` unchanged; Microsoft documents the
+underlying per-fiber slot behavior for `FlsGetValue` ([proposal](https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2026/p4506r0.pdf#page=9),
+[Microsoft FLS documentation](https://learn.microsoft.com/en-us/windows/desktop/api/fibersapi/nf-fibersapi-flsgetvalue)).
+The available sources are not a Microsoft API reference page for the new
+export, so this contract attribution remains bounded by those public
+references.
+
+The local Wine patch adds the `kernelbase` implementation and export, the
+`kernel32` forwarder, and the header declaration. It reads through Wine's
+existing `RtlFlsGetValue` without the `FlsGetValue` wrapper that resets
+`LastError`; invalid FLS indices return null. The patch is against upstream
+Wine 11.23 commit `6a4bd25bb98dd0a840bef4a5ee8e8f4e07f3a987`. No ReactOS,
+TuxBlox, Quadra or other third-party code was copied. Wine's original source
+license headers remain in place; Wine is LGPL 2.1-or-later.
+
+An independent x64 PE dynamically resolves `FlsGetValue2` from both
+`kernelbase.dll` and `kernel32.dll`. It checks an empty slot, a populated
+slot, and that each read preserves a sentinel `LastError`. On unmodified
+Wine 11.23 it fails at the missing export with low-byte status `0x21`. After
+rebuilding Wine's `kernelbase.dll` and `kernel32.dll`, it passes with sentinel
+`0x41`. The regression is available as `make fls-value2-test` with `WINE`
+pointing to the patched build and `WINEPREFIX` to an initialized prefix.
+
+The unchanged Player was then run once under the same patched Wine 11.23
+build and same Wine-only copy-on-write prefix. The sanitized trace now
+reports `fls_get_value2_missing_lookup_observed: false`, but the Windows
+process still exits `0xC00000BB`. This means the previous missing-export
+warning did not recur; the trace does not confirm the Player called the
+function. D3D11 and DXGI remain unloaded. The result does not establish that
+the function is or is not relevant to the failure.
+No protected information or API arguments were collected.
+
 ## Existing installer diagnostic
 
 The existing Wine-only prefix already contained two official installer logs
