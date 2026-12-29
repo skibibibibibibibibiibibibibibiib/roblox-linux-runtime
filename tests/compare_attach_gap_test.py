@@ -129,6 +129,24 @@ for forbidden in ("RegQueryValueExW", "RegGetKeySecurity", "RegSetValueExW",
                   "RegDeleteKeyW", "NtOpenKey", "GetFileAttributesW"):
     assert forbidden not in registry_include
 
+fls_value2_trace = trace.replace(
+    "0024:trace:seh:",
+    "0024:Call kernelbase.FlsGetValue2(0000000011111111)\n"
+    "0024:Ret kernelbase.FlsGetValue2() retval=0000000000000000\n"
+    "0024:Call kernelbase.FlsGetValue2(0000000022222222)\n"
+    "0024:Ret kernelbase.FlsGetValue2() retval=0000000033333333\n"
+    "0024:trace:seh:",
+)
+fls_value2_detail = module.summarize_trace(fls_value2_trace, "fls-value2")
+assert fls_value2_detail["observed_exports_by_category"]["fls-value2"] == [
+    "FlsGetValue2"]
+assert fls_value2_detail["safe_results_by_attach_phase"]["outer_attach_after_winsta"] == {
+    "FlsGetValue2": {"null": 1, "non-null": 1}}
+assert "11111111" not in json.dumps(fls_value2_detail)
+assert "22222222" not in json.dumps(fls_value2_detail)
+assert "33333333" not in json.dumps(fls_value2_detail)
+assert module.render_relay_include("fls-value2") == "kernelbase.FlsGetValue2"
+
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
     baseline = root / "baseline.json"

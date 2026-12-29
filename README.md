@@ -86,18 +86,29 @@ allowlist. A separate x64 PE importing UCRT `malloc`, `memcpy`, `strlen` and
 `free` ran under the same Wine build and returned its expected sentinel.
 This rules out a simple failure to load those CRT modules or resolve those
 four imports. It does not test the full CRT startup path and does not explain
-the Player's termination. The full `make startup-probe-test` target passed
-under the packaged Wine 11.23 build.
+the Player's termination. A second ordinary x64 PE used Wine 11.23's UCRT
+`mainCRTStartup` object, ran a `.CRT$XCU` initializer, validated `argc` and
+`argv`, and returned its expected `0x41` status in a fresh temporary prefix.
+That validates this Wine UCRT startup path, not Roblox's own startup. A
+static import-table check found no direct UCRT, MSVCRT, VCRuntime or CRT API
+set imports in either `RobloxPlayerBeta.exe` or `RobloxPlayerBeta.dll`; this
+does not rule out transitive imports or dynamic loads. The full
+`make startup-probe-test` target passed under the packaged Wine 11.23 build.
 
 A local Wine 11.23 patch now exports `FlsGetValue2` from `kernelbase.dll` and
 forwards it from `kernel32.dll`. The independent FLS PE fails on unmodified
 Wine because the export is absent, then passes on the patched build while
 checking empty and populated FLS slots and `LastError` preservation. The
 patched Player trace no longer records the prior missing-export warning, but
-the process still exits with `0xC00000BB`; whether the Player called the
-function is unverified. No graphics or interface appeared. This removes one
-concrete API gap without establishing it as the startup cause. The patch and its
-licensing basis are recorded in [Wine integration patch notes](docs/wine-integration-patch.md).
+the process still exits with `0xC00000BB`. A narrowly filtered trace has
+since confirmed one call during the outer DLL attach before the successful
+WinSta attach callback; it returned null and the Player still exited with
+`0xC00000BB`. A separate ordinary x64 PE now calls the patched export from
+`DLL_PROCESS_ATTACH`, checks empty and populated FLS slots and `LastError`,
+and passes under a fresh temporary prefix. This closes the missing-export
+lead as a verified API gap with no established connection to the Player's
+exit. No graphics or interface appeared. The patch and its licensing basis
+are recorded in [Wine integration patch notes](docs/wine-integration-patch.md).
 
 The [`Wine syscall summarizer`](tools/summarize_syscalls.py) extracts selected
 syscall names and results without reporting pointer arguments. The
@@ -154,8 +165,8 @@ evidence gate.
 | D3D11 test application | Wine 11.23 and DXVK 3.2.1 rendered on an RTX 5070 under KDE Wayland |
 | Hardware test | A 120-second synthetic run passed fullscreen, resizing, focus, input messages, multiple windows and bridge checks |
 | Official Player | Installer downloaded the Player, but startup failed with the status above |
-| UCRT import path | Focused PE passed under custom Wine 11.23; target-thread `msvcrt.dll` and `ucrtbase.dll` loads observed, no allowlisted CRT load failure |
-| FLS `FlsGetValue2` | Local Wine 11.23 patch and PE regression pass; Player resolves export but retains `0xC00000BB` |
+| UCRT import and startup | UCRT import PE and Wine `mainCRTStartup`/`.CRT$XCU` PE passed; Player exit unchanged |
+| FLS `FlsGetValue2` | One null-returning Player call observed before WinSta attach; direct and `DLL_PROCESS_ATTACH` PE checks pass on the patch; Player retains `0xC00000BB` |
 
 The hardware run used CachyOS/Arch and an NVIDIA driver reporting 620.85.02.
 Input counts may include synthetic events. The graphics test is a simple
@@ -181,6 +192,16 @@ make integration-test
 make integration-v2
 make startup-probe-test
 python3 tools/summarize_syscalls.py /path/to/sanitized-wine-loader-seh.log
+```
+
+To run the standard UCRT startup PE, point the target at the Wine startup
+object and import archive from the same Wine source/build:
+
+```sh
+make ucrt-crt-startup-test \
+  WINE=/path/to/wine \
+  WINE_CRT_MAIN_OBJ=/path/to/wine-source/dlls/ucrtbase/x86_64-windows/crt_main.o \
+  WINE_UCRT_IMPORT_LIB=/path/to/wine/lib/wine/x86_64-windows/libucrtbase.a
 ```
 
 Set `WINE` to a Wine executable path if it is not on PATH. The integration

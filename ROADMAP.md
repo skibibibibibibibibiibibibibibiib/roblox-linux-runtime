@@ -35,23 +35,31 @@ This is a working plan. Update it when tests establish new results.
 - A targeted Wine 11.23 check observed `msvcrt.dll` and `ucrtbase.dll` on the
   Player target thread and no missing CRT module from the allowlist. An
   independent x64 PE resolved UCRT `malloc`, `memcpy`, `strlen`, and `free`.
-  This clears only basic module/import resolution; normal CRT startup remains
-  untested and no Player cause was found.
+  A second ordinary x64 PE used Wine 11.23's `mainCRTStartup` object, ran a
+  `.CRT$XCU` initializer, validated `argc`/`argv`, and returned its sentinel
+  under a fresh temporary prefix. This verifies that narrow Wine UCRT startup
+  path, but no Player cause was found. Static import metadata shows no direct
+  UCRT/MSVCRT/VCRuntime/CRT API-set imports in the Player EXE or main Player
+  DLL; transitive or dynamic use remains possible.
 - A local Wine 11.23 patch adds the `FlsGetValue2` export and `kernel32`
   forwarder, with an ordinary x64 PE checking FLS values and preserved
-  `LastError`. The patched Player trace no longer records the prior
-  missing-export warning, but still exits with `0xC00000BB`; whether the
-  Player called the API is unverified.
+  `LastError`, including from `DLL_PROCESS_ATTACH`. A single-export Player
+  trace observed one null-returning call before the WinSta attach callback;
+  the exit remained `0xC00000BB`. The gap is confirmed, its causal role is
+  not, and this lead is closed.
 
 ## Next
 
-1. Keep the targeted `FlsGetValue2` regression test and patch available for
-   Wine builds. The patched trace no longer logs the missing export, but the
-   Player retains its failure and the call itself is unconfirmed. The next
-   Player-specific step is a single API-only trace to determine whether the
-   export is called, requiring the baseline exit to remain unchanged; stop
-   that lead if the result offers no new evidence.
-2. Reopen compatibility work only if Roblox documents a supported Linux/Wine
+1. Keep the targeted `FlsGetValue2` and UCRT CRT-startup PE tests available;
+   neither reproduces the Player's termination. Do not spend another pass on
+   the FLS export absent new evidence.
+2. The next engineering step is to identify ordinary, non-security runtime
+   dependencies actually reached during the Player DLL attach from existing
+   loader evidence, then test only a specific undocumented or unsupported
+   behavior with an independent PE. Static imports alone do not reveal
+   transitive/dynamic dependencies or which operation fails; do not broaden
+   tracing unless it can be limited to such an evidenced dependency.
+3. Reopen compatibility work only if Roblox documents a supported Linux/Wine
    path, or a naturally emitted non-sensitive diagnostic identifies an
    ordinary Windows API and result that can be compared against a reliable
    Windows contract. Then reproduce that contract with a minimal ordinary

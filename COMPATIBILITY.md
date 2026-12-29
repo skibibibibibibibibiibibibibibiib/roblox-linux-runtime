@@ -17,9 +17,9 @@ does not replace Wine's kernel32 or automatically intercept application calls.
 | Processes | Process creation | Wine | No project-specific integration test yet |
 | Environment | Environment APIs | Wine | Used internally to configure bridge |
 | C runtime loading | `msvcrt.dll`, `ucrtbase.dll` | Wine | One sanitized Player run loaded both on the target thread and showed no missing DLL in the CRT allowlist; full startup-probe suite passed, including an x64 PE resolving UCRT `malloc`, `memcpy`, `strlen`, and `free` |
-| C runtime startup | UCRT process/CRT initialization | Unverified | The PE probe enters a custom entry point and calls imported UCRT functions; it does not exercise standard CRT startup or constructors |
+| C runtime startup | Wine UCRT `mainCRTStartup` | Verified for a narrow PE control | An ordinary x64 PE linked Wine 11.23's CRT startup object and UCRT import library, ran a `.CRT$XCU` initializer, validated `argc`/`argv`, and returned its sentinel under a fresh temporary prefix; this does not establish the Player's own CRT path |
 | DLL process attach | PE DLL initialization | Wine | Direct same-thread `MODULE_InitDLL` trace pairs `winsta.dll` return `1`; outer Player attach has no return |
-| Thread/FLS | `FlsGetValue2` | Local Wine 11.23 patch | Ordinary PE fails on unmodified Wine at missing export, passes on patched build for empty/populated slots and `LastError` preservation; patched Player trace no longer records the missing-export warning, while exit remains `0xC00000BB`; call not confirmed |
+| Thread/FLS | `FlsGetValue2` | Local Wine 11.23 patch | Filtered Player trace saw one null-returning call before WinSta attach and retained `0xC00000BB`; ordinary PE direct and `DLL_PROCESS_ATTACH` tests pass empty/populated slot and `LastError` checks; no causal link established |
 | Native hard error | NtRaiseHardError | Stub in Wine 11.23 | Ordinary Wine-only PE returns `STATUS_NOT_IMPLEMENTED`; no reliable Windows runtime comparison or causal link established |
 | System information | NtQuerySystemInformation class 0x4d | Historical status-only observation | Earlier trace recorded `STATUS_SUCCESS`; returned data was not read and is outside the active probe suite |
 | Process termination | NtTerminateProcess | Wine | Player explicitly supplies `STATUS_NOT_SUPPORTED`; ordinary child reproduces full status propagation |

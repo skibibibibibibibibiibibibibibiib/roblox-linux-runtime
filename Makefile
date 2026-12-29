@@ -1,11 +1,14 @@
 CXX ?= c++
 CLANG ?= clang
+CLANG_CL ?= clang-cl
 LLD_LINK ?= lld-link
 CXXFLAGS ?= -O2 -g -Wall -Wextra -Wpedantic
 CPPFLAGS += -Iinclude
 PREFIX ?= $(HOME)/.local
 BUILD := build
 ABI_LINK := -L$(BUILD) -lcompat_win32 -Wl,-rpath,'$$ORIGIN:$$ORIGIN/../lib' -pthread
+WINE_CRT_MAIN_OBJ ?=
+WINE_UCRT_IMPORT_LIB ?=
 
 .PHONY: all test windows-tests install clean
 all: $(BUILD)/libcompat_runtime.so $(BUILD)/libcompat_win32.so $(BUILD)/roblox-linux-launcher
@@ -41,7 +44,7 @@ test: all $(BUILD)/runtime-test $(BUILD)/win32-sync-test
 	python3 tests/startup_probe_scope_test.py
 
 # Build a real PE test and a reference Windows forwarding DLL using LLVM.
-windows-tests: $(BUILD)/windows-sync.exe $(BUILD)/compatwin.dll $(BUILD)/windows-memory-decommit-probe.exe $(BUILD)/windows-startup-handshake-parent.exe $(BUILD)/windows-startup-handshake-child.exe $(BUILD)/windows-ucrt-runtime-probe.exe $(BUILD)/windows-fls-value2-probe.exe
+windows-tests: $(BUILD)/windows-sync.exe $(BUILD)/compatwin.dll $(BUILD)/windows-memory-decommit-probe.exe $(BUILD)/windows-startup-handshake-parent.exe $(BUILD)/windows-startup-handshake-child.exe $(BUILD)/windows-ucrt-runtime-probe.exe $(BUILD)/windows-fls-value2-probe.exe $(BUILD)/windows-fls-value2-attach-probe.exe
 
 $(BUILD)/compatwin.lib: tests/compatwin.def | $(BUILD)
 	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@
@@ -233,6 +236,18 @@ $(BUILD)/windows-ucrt-runtime-probe.obj: tests/windows_ucrt_runtime_probe.c | $(
 $(BUILD)/windows-ucrt-runtime-probe.exe: $(BUILD)/windows-ucrt-runtime-probe.obj $(BUILD)/ucrtbase.lib $(BUILD)/kernel32.lib
 	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
 
+$(BUILD)/windows-ucrt-crt-startup-probe.obj: tests/windows_ucrt_crt_startup_probe.c | $(BUILD)
+	$(CLANG_CL) --target=x86_64-pc-windows-msvc /nologo /c /GS- /Zl /Fo$@ $<
+
+$(BUILD)/windows-ucrt-crt-startup-probe.exe: $(BUILD)/windows-ucrt-crt-startup-probe.obj
+	@test -n "$(WINE_CRT_MAIN_OBJ)" || (echo "Set WINE_CRT_MAIN_OBJ to Wine's built dlls/ucrtbase/x86_64-windows/crt_main.o" >&2; exit 1)
+	@test -n "$(WINE_UCRT_IMPORT_LIB)" || (echo "Set WINE_UCRT_IMPORT_LIB to Wine's x86_64-windows/libucrtbase.a" >&2; exit 1)
+	$(LLD_LINK) /entry:mainCRTStartup /subsystem:console /nodefaultlib /out:$@ $< $(WINE_CRT_MAIN_OBJ) $(WINE_UCRT_IMPORT_LIB)
+
+.PHONY: ucrt-crt-startup-test
+ucrt-crt-startup-test: $(BUILD)/windows-ucrt-crt-startup-probe.exe
+	python3 tests/wine_ucrt_crt_startup.py
+
 $(BUILD)/fls-value2-kernel32.lib: tests/fls_value2_kernel32.def | $(BUILD)
 	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@
 
@@ -242,8 +257,19 @@ $(BUILD)/windows-fls-value2-probe.obj: tests/windows_fls_value2_probe.c | $(BUIL
 $(BUILD)/windows-fls-value2-probe.exe: $(BUILD)/windows-fls-value2-probe.obj $(BUILD)/fls-value2-kernel32.lib
 	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
 
+$(BUILD)/fls-value2-attach-kernel32.lib: tests/fls_value2_attach_kernel32.def | $(BUILD)
+	$(LLD_LINK) /lib /def:$< /machine:x64 /out:$@
+
+$(BUILD)/windows-fls-value2-attach.dll: tests/windows_fls_value2_attach_probe.c $(BUILD)/fls-value2-attach-kernel32.lib
+	$(CLANG) --target=x86_64-pc-windows-msvc -O0 -ffreestanding -fno-stack-protector -c $< -o $(BUILD)/windows-fls-value2-attach-dll.obj
+	$(LLD_LINK) /dll /entry:DllMain /nodefaultlib /out:$@ $(BUILD)/windows-fls-value2-attach-dll.obj $(BUILD)/fls-value2-attach-kernel32.lib
+
+$(BUILD)/windows-fls-value2-attach-probe.exe: tests/windows_fls_value2_attach_probe.c $(BUILD)/windows-fls-value2-attach.dll $(BUILD)/fls-value2-attach-kernel32.lib
+	$(CLANG) --target=x86_64-pc-windows-msvc -O0 -ffreestanding -fno-stack-protector -DATTACH_PROBE_EXE -c $< -o $(BUILD)/windows-fls-value2-attach-exe.obj
+	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $(BUILD)/windows-fls-value2-attach-exe.obj $(BUILD)/fls-value2-attach-kernel32.lib
+
 .PHONY: fls-value2-test
-fls-value2-test: $(BUILD)/windows-fls-value2-probe.exe
+fls-value2-test: $(BUILD)/windows-fls-value2-probe.exe $(BUILD)/windows-fls-value2-attach-probe.exe
 	python3 tests/wine_fls_value2.py
 
 $(BUILD)/fls-kernel32.lib: tests/fls_kernel32.def | $(BUILD)
@@ -300,7 +326,7 @@ $(BUILD)/windows-registry-metadata-attach.exe: $(BUILD)/windows-registry-metadat
 	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $(BUILD)/windows-registry-metadata-attach-main.obj $(BUILD)/registry-metadata-attach.lib $(BUILD)/startup-kernel32.lib
 
 .PHONY: startup-probes
-startup-probes: startup-probe $(BUILD)/windows-fls-probe.exe $(BUILD)/windows-fls-attach-probe.exe $(BUILD)/windows-harderror-probe.exe $(BUILD)/windows-registry-metadata-probe.exe $(BUILD)/windows-registry-metadata-attach.exe $(BUILD)/windows-memory-decommit-probe.exe $(BUILD)/windows-startup-handshake-parent.exe $(BUILD)/windows-startup-handshake-child.exe $(BUILD)/windows-ucrt-runtime-probe.exe $(BUILD)/windows-fls-value2-probe.exe
+startup-probes: startup-probe $(BUILD)/windows-fls-probe.exe $(BUILD)/windows-fls-attach-probe.exe $(BUILD)/windows-harderror-probe.exe $(BUILD)/windows-registry-metadata-probe.exe $(BUILD)/windows-registry-metadata-attach.exe $(BUILD)/windows-memory-decommit-probe.exe $(BUILD)/windows-startup-handshake-parent.exe $(BUILD)/windows-startup-handshake-child.exe $(BUILD)/windows-ucrt-runtime-probe.exe $(BUILD)/windows-fls-value2-probe.exe $(BUILD)/windows-fls-value2-attach-probe.exe
 
 .PHONY: startup-probe-test
 startup-probe-test: process-status-test build/windows-startup-probe.exe build/windows-fls-probe.exe build/windows-fls-attach-probe.exe build/windows-harderror-probe.exe build/windows-registry-metadata-probe.exe build/windows-registry-metadata-attach.exe build/windows-memory-decommit-probe.exe build/windows-startup-handshake-parent.exe build/windows-startup-handshake-child.exe build/windows-ucrt-runtime-probe.exe

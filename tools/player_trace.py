@@ -27,6 +27,7 @@ BOOL_RETURN_EXPORTS = {
 }
 HANDLE_RETURN_EXPORTS = {"createfilew", "findfirstfilew", "findfirstfileexw"}
 ATTRIBUTE_RETURN_EXPORTS = {"getfileattributesw"}
+POINTER_RETURN_EXPORTS = {"flsgetvalue2"}
 STATUS_RETURN_EXPORTS = {
     "regclosekey", "regcreatekeyw", "regcreatekeyexw", "regopenkeyw",
     "regopenkeyexw", "regqueryinfokeyw",
@@ -108,6 +109,8 @@ def _relay_result(export, line):
     if name in ATTRIBUTE_RETURN_EXPORTS:
         invalid_values = {0xffffffff, 0xffffffffffffffff}
         return "attributes-unavailable" if value in invalid_values else "attributes-present"
+    if name in POINTER_RETURN_EXPORTS:
+        return "null" if value == 0 else "non-null"
     if name in STATUS_RETURN_EXPORTS:
         value &= 0xffffffff
         return "status-success" if value == 0 else f"status-0x{value:08x}"
@@ -226,7 +229,8 @@ def main():
     parser.add_argument("--expected-exit-code", type=lambda value: int(value, 0))
     parser.add_argument("--wine-debug", default="+module,+seh")
     parser.add_argument("--relay-profile", choices=(
-        "historical", "memory", "runtime", "filesystem-metadata", "registry-metadata"),
+        "historical", "memory", "runtime", "filesystem-metadata", "registry-metadata",
+        "fls-value2"),
         default="historical", help="second-layer allowlist for safe Relay records")
     parser.add_argument(
         "--attach-marker-name", default="RobloxPlayerBeta.dll",

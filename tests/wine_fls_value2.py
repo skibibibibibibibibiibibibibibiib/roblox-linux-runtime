@@ -23,11 +23,21 @@ env = dict(os.environ, WINEPREFIX=str(prefix), WINEDEBUG="-all")
 run = subprocess.run(
     [wine, str(root / "build/windows-fls-value2-probe.exe")],
     cwd=root / "build", env=env, timeout=120)
-if temporary:
-    temporary.cleanup()
 if run.returncode != (0x41 & 0xff):
+    if temporary:
+        temporary.cleanup()
     raise SystemExit(
         "FlsGetValue2 PE failed; expected the LastError-preserving FLS "
         f"sentinel (0x41), got Unix status 0x{run.returncode & 0xff:02x}")
+attach = subprocess.run(
+    [wine, str(root / "build/windows-fls-value2-attach-probe.exe")],
+    cwd=root / "build", env=env, timeout=120)
+if temporary:
+    temporary.cleanup()
+if attach.returncode != (0x41 & 0xff):
+    raise SystemExit(
+        "FlsGetValue2 DLL-attach PE failed; expected empty/populated FLS and "
+        "LastError preservation sentinel (0x41), "
+        f"got Unix status 0x{attach.returncode & 0xff:02x}")
 print("PASS: kernelbase/kernel32 FlsGetValue2 lookup, fiber-local values, "
-      "and LastError preservation")
+      "LastError preservation, and DLL_PROCESS_ATTACH execution")

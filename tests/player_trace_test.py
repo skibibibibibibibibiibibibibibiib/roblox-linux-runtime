@@ -89,6 +89,18 @@ runtime_failures = r'''\
 0030:err:module:import_dll Library vcruntime140.dll (needed by app) not found
 '''
 assert module.c_runtime_missing_modules(runtime_failures, "0024") == ["ucrtbase.dll"]
+fls_value2_raw = r'''\
+0024:Call kernelbase.FlsGetValue2(0000000011111111)
+0024:Ret kernelbase.FlsGetValue2() retval=0000000000000000
+0024:Call kernelbase.FlsGetValue2(0000000022222222)
+0024:Ret kernelbase.FlsGetValue2() retval=0000000033333333
+'''
+fls_value2_safe = module.sanitize_trace_log(fls_value2_raw, "0024", "fls-value2")
+assert "kernelbase.FlsGetValue2(<arguments omitted>)" in fls_value2_safe
+assert "result=null" in fls_value2_safe
+assert "result=non-null" in fls_value2_safe
+for private in ("11111111", "22222222", "33333333"):
+    assert private not in fls_value2_safe
 
 detail = compare.summarize_trace(safe, "filesystem-metadata")
 assert detail["observed_exports_by_category"]["filesystem-metadata"] == [

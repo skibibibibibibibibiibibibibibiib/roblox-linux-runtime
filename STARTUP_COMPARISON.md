@@ -594,9 +594,16 @@ The independent `windows-ucrt-runtime-probe.exe` imports `malloc`, `memcpy`,
 status `0x00005C21`. It passed under the same Wine 11.23 install using a
 copy-on-write initialized prefix. The test binary uses a custom PE entry
 point: it checks ordinary UCRT export resolution and calls, not the normal
-MSVC CRT startup sequence. This eliminates only basic UCRT DLL/import
-availability as a candidate. It neither reproduces a defect nor connects
-UCRT behavior to the Player's self-termination. The complete
+MSVC CRT startup sequence. A separate standard-entry PE links Wine 11.23's
+`dlls/ucrtbase/x86_64-windows/crt_main.o` and matching UCRT import archive.
+Its `.CRT$XCU` initializer sets a marker, and `main` checks that marker plus
+the initialized `argc`/`argv` before returning `0x41`. `make
+ucrt-crt-startup-test` passed with a fresh temporary prefix. This verifies
+the narrow Wine UCRT CRT startup path; it does not establish that the Player
+uses the same startup object or identify a defect. Static import metadata
+found no direct UCRT, MSVCRT, VCRuntime or CRT API-set imports in
+`RobloxPlayerBeta.exe` or `RobloxPlayerBeta.dll`; transitive imports and
+dynamic loads are outside that result. The complete
 `make startup-probe-test` target passed under the packaged Wine 11.23 build,
 including this PE and the existing independent startup probes.
 
@@ -620,6 +627,24 @@ remained `0xC00000BB`. This does not confirm that the Player called the
 export. No D3D11/DXGI load or interface appeared. The absent export is a
 concrete compatibility gap, but this run does not establish its relation to
 the Player's startup failure.
+
+### Narrow call-site trace and DLL attach control
+
+A later trace selected only `kernelbase.FlsGetValue2`. It preserved the
+baseline Player status `0xC00000BB` and recorded one call/return with a null
+result during the outer attach before the WinSta callback. It recorded no
+allowlisted call inside or after WinSta. The Player's attach still did not
+return and no graphics module loaded. The trace establishes the call and its
+safe result class for that run, not why the caller checks the value.
+
+`windows-fls-value2-attach-probe.exe` loads an ordinary test DLL whose
+`DLL_PROCESS_ATTACH` callback resolves and calls the patched function. It
+checks null for an empty FLS slot, a marker after setting the slot, and
+`LastError` preservation for both reads. `make fls-value2-test` passed both
+the direct PE and the DLL-attach PE in one fresh temporary prefix. This
+reproduces the loader context and API behavior without demonstrating a
+Player-specific failure. The `FlsGetValue2` lead is closed unless new
+evidence connects it to termination.
 
 The Player and the startup probe both loaded the shared core modules. The
 Player also caused Wine to log a lookup for `FlsGetValue2` in

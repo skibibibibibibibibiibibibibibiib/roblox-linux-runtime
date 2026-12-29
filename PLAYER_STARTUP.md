@@ -73,11 +73,16 @@ The complete `make startup-probe-test` target also passed under the packaged
 Wine 11.23 build, including the new PE and the existing independent probes.
 
 The test excludes a simple missing `msvcrt.dll`/`ucrtbase.dll` load or a
-failure resolving those four UCRT exports as an explanation. It does not
-establish that those functions are relevant to the Player's decision, nor
-does it explain `0xC00000BB`. No Wine shim was added. The new filtered summary
-fields are covered by `tests/player_trace_test.py`; the PE is included in
-`make windows-tests` and `make startup-probe-test`.
+failure resolving those four UCRT exports as an explanation. A further
+ordinary x64 PE links Wine 11.23's `mainCRTStartup` object and UCRT import
+archive, includes a `.CRT$XCU` initializer, validates `argc`/`argv` in `main`,
+and returns sentinel `0x41`. It passed under a fresh temporary prefix. This
+checks Wine's normal UCRT process-startup path; it does not prove that Roblox
+uses this path. A static import-table check found no direct UCRT, MSVCRT,
+VCRuntime or CRT API-set imports in the Player EXE or `RobloxPlayerBeta.dll`.
+Transitive dependencies and dynamic loads remain possible. No Wine shim was
+added. The PE and runner are available through `make ucrt-crt-startup-test`
+when the Wine CRT startup object and import archive paths are provided.
 
 ## `FlsGetValue2` compatibility check
 
@@ -108,14 +113,23 @@ rebuilding Wine's `kernelbase.dll` and `kernel32.dll`, it passes with sentinel
 `0x41`. The regression is available as `make fls-value2-test` with `WINE`
 pointing to the patched build and `WINEPREFIX` to an initialized prefix.
 
-The unchanged Player was then run once under the same patched Wine 11.23
-build and same Wine-only copy-on-write prefix. The sanitized trace now
-reports `fls_get_value2_missing_lookup_observed: false`, but the Windows
-process still exits `0xC00000BB`. This means the previous missing-export
-warning did not recur; the trace does not confirm the Player called the
-function. D3D11 and DXGI remain unloaded. The result does not establish that
-the function is or is not relevant to the failure.
-No protected information or API arguments were collected.
+The unchanged Player was then run under the same patched Wine 11.23 build
+and Wine-only copy-on-write prefix with a Relay allowlist for only
+`kernelbase.FlsGetValue2`. The trace recorded one call and one return with a
+null result during outer attach before the WinSta callback. It recorded no
+such call inside or after the WinSta callback. The Windows process still
+exited `0xC00000BB`, matching the light baseline. This confirms the API is
+called and returns null once in that trace; it does not establish why the
+caller uses the result or connect it to termination. No graphics or interface
+appeared. No API arguments, pointers or protected information were collected.
+
+The standalone FLS test now includes a small DLL that exercises the same API
+from its own `DLL_PROCESS_ATTACH` callback. Its checks of an empty slot, a
+populated slot and preserved `LastError` pass under a fresh temporary prefix.
+The ordinary control therefore reproduces the observed attach context and
+confirms the patched implementation's behavior for those cases. The
+`FlsGetValue2` lead is closed as an API compatibility gap without a demonstrated
+causal relation to Roblox's exit.
 
 ## Existing installer diagnostic
 

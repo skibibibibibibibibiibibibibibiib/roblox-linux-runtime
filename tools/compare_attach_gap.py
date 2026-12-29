@@ -34,6 +34,9 @@ OMITTED_SUMMARY_RE = re.compile(
     r":record:omitted-summary phase=(outer_attach_before_winsta|inside_winsta_attach|"
     r"outer_attach_after_winsta) relay=(\d+) other=(\d+)$", re.IGNORECASE)
 PROFILE_CATEGORIES = {
+    "fls-value2": {
+        "fls-value2": ("FlsGetValue2",),
+    },
     "historical": {
         "module-resolution": ("GetProcAddress",),
         "memory-protection": ("VirtualProtect", "NtProtectVirtualMemory"),
@@ -84,6 +87,7 @@ PROFILE_CATEGORIES["registry-metadata"] = {
     ),
 }
 SAFE_RESULT_EXPORTS = {
+    "FlsGetValue2",
     "HeapFree", "CreateFileW", "GetFileAttributesW", "GetFileAttributesExW",
     "FindFirstFileW", "FindFirstFileExW", "FindNextFileW", "FindClose",
     "GetFileInformationByHandle", "GetFileInformationByHandleEx", "GetFileSizeEx",
@@ -122,6 +126,7 @@ def render_relay_include(profile):
     entries = []
     for export in exports:
         modules = (
+            ("kernelbase",) if export == "FlsGetValue2" else
             ("ntdll",) if export == "NtProtectVirtualMemory" else
             ("advapi32",) if export in STATUS_RESULT_EXPORTS else
             ("kernel32", "kernelbase")
@@ -161,7 +166,7 @@ def _entry_returns(lines, target_thread, first_index, last_index):
 def _safe_result_label(api, line):
     """Read only a normalized result class or reduce a legacy scalar safely."""
     label = re.search(
-        r'\bresult=(true|false|other|unreported|handle-present|invalid-handle|'
+        r'\bresult=(true|false|other|unreported|null|non-null|handle-present|invalid-handle|'
         r'attributes-present|attributes-unavailable|status-success|'
         r'status-0x[0-9a-f]{8}|omitted)\b', line, re.IGNORECASE)
     if label:
@@ -170,6 +175,8 @@ def _safe_result_label(api, line):
     if not match:
         return "unreported"
     value = int(match.group(1), 16)
+    if api == "FlsGetValue2":
+        return "null" if value == 0 else "non-null"
     if api in BOOL_RESULT_EXPORTS:
         if value == 0:
             return "false"
