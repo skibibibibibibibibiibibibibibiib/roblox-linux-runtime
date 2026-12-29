@@ -1,0 +1,72 @@
+From: Roblox Linux Runtime project
+Subject: [PATCH] ntdll: report the text of service-notification hard errors
+
+Base: Wine 11.23 (6a4bd25bb98dd0a840bef4a5ee8e8f4e07f3a987)
+License: Wine source remains LGPL-2.1-or-later.
+
+The returned status is unchanged; only a diagnostic is added.
+
+diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
+index 83084b8..19db7c2 100644
+--- a/dlls/ntdll/unix/system.c
++++ b/dlls/ntdll/unix/system.c
+@@ -4850,6 +4850,38 @@ NTSTATUS WINAPI NtDisplayString( UNICODE_STRING *string )
+ }
+ 
+ 
++/* Report one string of a service notification, one output record per line of text. */
++static void report_hard_error_string( const char *name, const UNICODE_STRING *str )
++{
++    WCHAR line[201];
++    char buffer[ARRAY_SIZE(line) * 3];
++    ULONG i, pos = 0, len;
++    int ret;
++
++    if (!virtual_check_buffer_for_read( str, sizeof(*str) ) ||
++        !virtual_check_buffer_for_read( str->Buffer, str->Length ))
++    {
++        ERR( "%s: <invalid string %p>\n", name, str );
++        return;
++    }
++    len = min( str->Length / sizeof(WCHAR), 4096 );
++    while (pos < len)
++    {
++        for (i = 0; pos < len && i < ARRAY_SIZE(line) - 1; pos++)
++        {
++            WCHAR ch = str->Buffer[pos];
++            if (ch == '\n') { pos++; break; }
++            if (ch == '\r') continue;
++            line[i++] = (ch < 0x20 || ch == 0x7f) ? ' ' : ch;
++        }
++        ret = ntdll_wcstoumbs( line, i, buffer, sizeof(buffer) - 1, FALSE );
++        if (ret <= 0) continue;
++        buffer[ret] = 0;
++        ERR( "%s: %s\n", name, buffer );
++    }
++}
++
++
+ /******************************************************************************
+  *              NtRaiseHardError  (NTDLL.@)
+  */
+@@ -4857,7 +4889,20 @@ NTSTATUS WINAPI NtRaiseHardError( NTSTATUS status, ULONG count,
+                                   ULONG params_mask, void **params,
+                                   HARDERROR_RESPONSE_OPTION option, HARDERROR_RESPONSE *response )
+ {
++    void *strings[2];
++
+     FIXME( "%#08x %u %#x %p %u %p: stub\n", status, count, params_mask, params, option, response );
++
++    /* A service notification asks the system to display a message box: the first two
++     * parameters are its text and caption. Nothing displays it yet, so at least report it.
++     * 0x10000000 is HARDERROR_OVERRIDE_ERRORMODE. */
++    if ((status & ~0x10000000) == STATUS_SERVICE_NOTIFICATION && count >= 2 &&
++        (params_mask & 3) == 3 && virtual_check_buffer_for_read( params, sizeof(strings) ))
++    {
++        memcpy( strings, params, sizeof(strings) );
++        report_hard_error_string( "caption", strings[1] );
++        report_hard_error_string( "text", strings[0] );
++    }
+     return STATUS_NOT_IMPLEMENTED;
+ }
+ 

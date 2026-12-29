@@ -327,6 +327,16 @@ $(BUILD)/windows-harderror-probe.obj: tests/windows_harderror_probe.c | $(BUILD)
 $(BUILD)/windows-harderror-probe.exe: $(BUILD)/windows-harderror-probe.obj $(BUILD)/startup-kernel32.lib $(BUILD)/startup-ntdll.lib
 	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
 
+$(BUILD)/windows-harderror-text-probe.obj: tests/windows_harderror_text_probe.c | $(BUILD)
+	$(CLANG) --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -c $< -o $@
+
+$(BUILD)/windows-harderror-text-probe.exe: $(BUILD)/windows-harderror-text-probe.obj $(BUILD)/startup-kernel32.lib $(BUILD)/startup-ntdll.lib
+	$(LLD_LINK) /entry:entry /subsystem:console /nodefaultlib /out:$@ $^
+
+.PHONY: harderror-text-test
+harderror-text-test: $(BUILD)/windows-harderror-text-probe.exe
+	python3 tests/wine_harderror_text.py
+
 $(BUILD)/windows-systeminfo-probe.obj: tests/windows_systeminfo_probe.c | $(BUILD)
 	$(CLANG) --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -c $< -o $@
 
